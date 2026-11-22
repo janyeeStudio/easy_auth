@@ -12,12 +12,14 @@ class EasyAuthApiClient {
   final String baseUrl;
   final String tenantId;
   final String sceneId;
+  final String? appOpsAppKey;
   final http.Client? httpClient;
 
   EasyAuthApiClient({
     required String baseUrl,
     required this.tenantId,
     required this.sceneId,
+    this.appOpsAppKey,
     this.httpClient,
   }) : baseUrl = _normalizeBaseUrl(baseUrl);
 
@@ -82,6 +84,7 @@ class EasyAuthApiClient {
         'tenant_id': tenantId,
         'scene_id': sceneId,
         'channel_id': 'sms',
+        if (appOpsAppKey != null) 'app_key': appOpsAppKey,
         'channel_data': {'phone': phoneNumber, 'code': code},
       }),
     );
@@ -116,6 +119,7 @@ class EasyAuthApiClient {
         'tenant_id': tenantId,
         'scene_id': sceneId,
         'channel_id': 'email',
+        if (appOpsAppKey != null) 'app_key': appOpsAppKey,
         'channel_data': {'email': email, 'code': code},
       }),
     );

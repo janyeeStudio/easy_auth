@@ -7,10 +7,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-String jwtExpiringAt(DateTime expiresAt) {
+String jwtExpiringAt(
+  DateTime expiresAt, {
+  Map<String, Object> claims = const {},
+}) {
   String part(Map<String, Object> value) =>
       base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
-  return '${part({'alg': 'ES256'})}.${part({'exp': expiresAt.millisecondsSinceEpoch ~/ 1000})}.signature';
+  return '${part({'alg': 'ES256'})}.${part({'exp': expiresAt.millisecondsSinceEpoch ~/ 1000, ...claims})}.signature';
 }
 
 void main() {
@@ -19,6 +22,81 @@ void main() {
   tearDown(() async {
     await EasyAuth().resetForTesting();
   });
+
+  test(
+    'test login sends the app key and retains its non-refreshable session',
+    () async {
+      final token = jwtExpiringAt(
+        DateTime.now().add(const Duration(minutes: 2)),
+        claims: {
+          'user_type': 'test',
+          'client_id': 'appops-test:desktop',
+          'tenant_id': 'shared',
+        },
+      );
+      SharedPreferences.setMockInitialValues({});
+      const config = EasyAuthConfig(
+        baseUrl: 'https://auth.example.test',
+        tenantId: 'shared',
+        sceneId: 'app_native',
+        appOpsAppKey: 'desktop',
+        enableAutoRefresh: false,
+      );
+      await EasyAuth().init(config);
+      EasyAuth().setApiClientForTesting(
+        EasyAuthApiClient(
+          baseUrl: config.baseUrl,
+          tenantId: config.tenantId,
+          sceneId: config.sceneId,
+          appOpsAppKey: config.appOpsAppKey,
+          httpClient: MockClient((request) async {
+            expect(request.url.path, '/login/directLogin');
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['app_key'], 'desktop');
+            expect(body['channel_id'], anyOf('sms', 'email'));
+            return http.Response(
+              jsonEncode({
+                'code': 200,
+                'data': {
+                  'token': token,
+                  'user_info': {'user_id': 'test_account'},
+                },
+              }),
+              200,
+            );
+          }),
+        ),
+      );
+      const code = 'test-01234567890123456789012345678901';
+      expect(
+        (await EasyAuth().loginWithSms(
+          phoneNumber: '13800138000',
+          verificationCode: code,
+        )).isSuccess,
+        isTrue,
+      );
+      expect(
+        (await EasyAuth().loginWithEmail(
+          email: 'qa@example.test',
+          verificationCode: code,
+        )).isSuccess,
+        isTrue,
+      );
+      expect(await EasyAuth().getValidToken(), token);
+      expect(await EasyAuth().refreshToken(), isNull);
+      expect(EasyAuth().currentToken, token);
+
+      await EasyAuth().init(
+        const EasyAuthConfig(
+          baseUrl: 'https://auth.example.test',
+          tenantId: 'shared',
+          sceneId: 'app_native',
+          appOpsAppKey: 'different-app',
+        ),
+      );
+      expect(EasyAuth().currentToken, isNull);
+    },
+  );
 
   test(
     'refreshToken persists the replacement and emits session change',

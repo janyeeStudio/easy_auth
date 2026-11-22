@@ -70,6 +70,8 @@ class EasyAuth {
       ? 'app-review@kiku.test'
       : null;
 
+  bool get supportsAppTestAccounts => _config?.appOpsAppKey?.isNotEmpty == true;
+
   /// 初始化EasyAuth
   Future<void> init(EasyAuthConfig config) async {
     _autoRefreshTimer?.cancel();
@@ -78,13 +80,14 @@ class EasyAuth {
       baseUrl: config.baseUrl,
       tenantId: config.tenantId,
       sceneId: config.sceneId,
+      appOpsAppKey: config.appOpsAppKey,
     );
 
     // 先快速恢复本地会话，避免首屏白屏
     await _restoreSession();
     // Listeners can attach while the asynchronous restore is in progress.
     // Notify them when a still-valid session becomes available.
-    if (isLoggedIn) _emitSession();
+    if (isLoggedIn && _testTokenMatchesConfig(_currentToken!)) _emitSession();
     await _maintainRestoredSession();
     _scheduleAutoRefresh();
 
@@ -928,8 +931,9 @@ class EasyAuth {
   /// 登出
   Future<void> logout() async {
     try {
-      if (_currentToken != null) {
-        await apiClient.logout(_currentToken!);
+      final token = _currentToken;
+      if (token != null && _tokenPayload(token)?['user_type'] != 'test') {
+        await apiClient.logout(token);
       }
 
       // 同时登出第三方服务
@@ -959,10 +963,12 @@ class EasyAuth {
         _currentToken == expectedToken;
 
     if (!matches()) return false;
-    try {
-      await apiClient.logout(expectedToken);
-    } catch (_) {
-      // A failed remote revoke must not prevent this session's local sign-out.
+    if (_tokenPayload(expectedToken)?['user_type'] != 'test') {
+      try {
+        await apiClient.logout(expectedToken);
+      } catch (_) {
+        // A failed remote revoke must not prevent this session's local sign-out.
+      }
     }
     final prefs = await SharedPreferences.getInstance();
     if (!matches()) return false;
@@ -1001,6 +1007,15 @@ class EasyAuth {
     if (token == null) return null;
 
     final expiresAt = _tokenExpiresAt(token);
+    if (_tokenPayload(token)?['user_type'] == 'test') {
+      if (!_testTokenMatchesConfig(token) ||
+          expiresAt == null ||
+          !expiresAt.isAfter(DateTime.now())) {
+        await _clearSession();
+        return null;
+      }
+      return forceRefresh ? null : token;
+    }
     final hasEnoughLifetime =
         expiresAt == null || expiresAt.difference(DateTime.now()) > minValidity;
     if (!forceRefresh && hasEnoughLifetime) return token;
@@ -1134,12 +1149,19 @@ class EasyAuth {
     _autoRefreshTimer = null;
     final config = _config;
     final token = _currentToken;
-    if (config == null || !config.enableAutoRefresh || token == null) return;
+    if (config == null || token == null) return;
+    final expiresAt = _tokenExpiresAt(token);
+    if (_tokenPayload(token)?['user_type'] == 'test' && expiresAt != null) {
+      _autoRefreshTimer = Timer(expiresAt.difference(DateTime.now()), () {
+        if (_currentToken == token) unawaited(_clearSession());
+      });
+      return;
+    }
+    if (!config.enableAutoRefresh) return;
 
     var interval = config.autoRefreshInterval ?? const Duration(minutes: 15);
     if (interval <= Duration.zero) interval = const Duration(minutes: 15);
     var delay = retryAfter ?? interval;
-    final expiresAt = _tokenExpiresAt(token);
     if (retryAfter == null && expiresAt != null) {
       final untilRefresh =
           expiresAt.difference(DateTime.now()) - const Duration(minutes: 5);
@@ -1162,26 +1184,36 @@ class EasyAuth {
     });
   }
 
-  DateTime? _tokenExpiresAt(String token) {
+  Map<String, dynamic>? _tokenPayload(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
-      final payload =
-          jsonDecode(
-                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-              )
-              as Map<String, dynamic>;
-      final exp = payload['exp'];
-      if (exp is! num) return null;
-      return DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+      return jsonDecode(
+            utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+          )
+          as Map<String, dynamic>;
     } catch (_) {
       return null;
     }
   }
 
+  DateTime? _tokenExpiresAt(String token) {
+    final exp = _tokenPayload(token)?['exp'];
+    if (exp is! num) return null;
+    return DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+  }
+
   bool _isTokenExpired(String token) {
     final expiresAt = _tokenExpiresAt(token);
     return expiresAt != null && !expiresAt.isAfter(DateTime.now());
+  }
+
+  bool _testTokenMatchesConfig(String token) {
+    final claims = _tokenPayload(token);
+    if (claims?['user_type'] != 'test') return true;
+    return supportsAppTestAccounts &&
+        claims?['client_id'] == 'appops-test:${_config?.appOpsAppKey}' &&
+        claims?['tenant_id'] == _config?.tenantId;
   }
 
   @visibleForTesting

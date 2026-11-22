@@ -329,16 +329,26 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                         ),
                         counterText: '',
                       ),
-                  keyboardType: _isReviewAccount
+                  keyboardType:
+                      _isReviewAccount || EasyAuth().supportsAppTestAccounts
                       ? TextInputType.visiblePassword
                       : TextInputType.number,
                   obscureText: _isReviewAccount,
                   autocorrect: false,
                   enableSuggestions: false,
-                  maxLength: _isReviewAccount ? 64 : 4,
+                  maxLength:
+                      _isReviewAccount || EasyAuth().supportsAppTestAccounts
+                      ? 64
+                      : 4,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return '请输入验证码';
+                    }
+                    if (EasyAuth().supportsAppTestAccounts &&
+                        value.startsWith('test-')) {
+                      return RegExp(r'^test-[A-Za-z0-9_-]{32}$').hasMatch(value)
+                          ? null
+                          : '请输入完整测试验证码';
                     }
                     if (_isReviewAccount) {
                       if (!RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(value)) {

@@ -23,6 +23,9 @@ class EasyAuthConfig {
   /// This is an account identifier, not the access code itself.
   final String? reviewAccessEmail;
 
+  /// Public AppOps app key. Enables app-scoped test codes for SMS and email.
+  final String? appOpsAppKey;
+
   const EasyAuthConfig({
     required this.baseUrl,
     required this.tenantId,
@@ -35,6 +38,7 @@ class EasyAuthConfig {
     this.nativeAppleLoginOnMacOS = false,
     this.disabledLoginChannels = const {},
     this.reviewAccessEmail,
+    this.appOpsAppKey,
   });
 }
 
