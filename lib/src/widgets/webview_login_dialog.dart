@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -222,7 +223,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
     if (widget.fullScreen) {
       return Scaffold(
         appBar: AppBar(
-          title: Text(_getTitle()),
+          title: AuthLocalizedText(_getTitle()),
           backgroundColor: Colors.blue,
           foregroundColor: Colors.white,
           leading: IconButton(
@@ -291,19 +292,20 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
             children: [
               const Icon(Icons.error_outline, size: 42, color: Colors.red),
               const SizedBox(height: 16),
-              const Text(
-                '登录组件初始化失败',
+              const AuthLocalizedText(
+                "登录组件初始化失败",
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
-              Text(
-                '请安装或修复 Microsoft Edge WebView2 Runtime 后重试。\n$_webViewEnvironmentError',
+              AuthLocalizedText(
+                "请安装或修复 Microsoft Edge WebView2 Runtime 后重试。\n{p0}",
+                args: {"p0": (_webViewEnvironmentError)},
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
               ElevatedButton(
                 onPressed: _onCloseButton,
-                child: const Text('关闭'),
+                child: const AuthLocalizedText("关闭"),
               ),
             ],
           ),

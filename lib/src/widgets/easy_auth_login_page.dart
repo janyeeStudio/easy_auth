@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../easy_auth_core.dart';
@@ -124,8 +125,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
           children: [
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
-            Text(
-              '正在加载登录配置...',
+            AuthLocalizedText(
+              "正在加载登录配置...",
               style: TextStyle(
                 color: isDarkMode ? Colors.grey[300] : Colors.grey[600],
               ),
@@ -150,8 +151,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
                 color: isDarkMode ? Colors.red[300] : Colors.red[600],
               ),
               const SizedBox(height: 16),
-              Text(
-                '登录配置加载失败',
+              AuthLocalizedText(
+                "登录配置加载失败",
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -160,7 +161,7 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                err?.toString() ?? '请稍后再试',
+                err?.toString() ?? resolveAuthText(context, '请稍后再试'),
                 style: TextStyle(
                   fontSize: 13,
                   color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
@@ -171,14 +172,14 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               FilledButton.icon(
                 onPressed: _kickoffConfigLoad,
                 icon: const Icon(Icons.refresh),
-                label: const Text('重新加载'),
+                label: const AuthLocalizedText("重新加载"),
               ),
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () => Navigator.of(
                   context,
                 ).pop<LoginResult>(LoginResult.failure('用户取消登录')),
-                child: const Text('关闭'),
+                child: const AuthLocalizedText("关闭"),
               ),
             ],
           ),
@@ -198,8 +199,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               color: isDarkMode ? Colors.red[300] : Colors.red[600],
             ),
             const SizedBox(height: 16),
-            Text(
-              '该租户未配置任何登录方式',
+            AuthLocalizedText(
+              "该租户未配置任何登录方式",
               style: TextStyle(
                 fontSize: 16,
                 color: isDarkMode ? Colors.grey[300] : Colors.grey[600],
@@ -210,7 +211,7 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               onPressed: () => Navigator.of(
                 context,
               ).pop<LoginResult>(LoginResult.failure('用户取消登录')),
-              child: const Text('返回'),
+              child: const AuthLocalizedText("返回"),
             ),
           ],
         ),
@@ -328,8 +329,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
         const SizedBox(height: 16),
 
         // 标题
-        Text(
-          '登录',
+        AuthLocalizedText(
+          "登录",
           style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.bold,
@@ -397,8 +398,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
                                 ? Colors.grey[400]
                                 : Colors.grey[500],
                             tabs: const [
-                              Tab(text: '短信登录'),
-                              Tab(text: '邮箱登录'),
+                              Tab(child: AuthLocalizedText('短信登录')),
+                              Tab(child: AuthLocalizedText('邮箱登录')),
                             ],
                           ),
                         ),
@@ -465,8 +466,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  '其他登录方式',
+                child: AuthLocalizedText(
+                  "其他登录方式",
                   style: TextStyle(
                     color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                     fontSize: 12,
@@ -502,30 +503,56 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
   /// 构建隐私声明链接
   Widget _buildPrivacyLink(Color primaryColor, bool isDarkMode) {
     return Center(
-      child: GestureDetector(
-        onTap: () => _showPrivacyPolicy(),
-        child: Text(
-          '隐私政策',
-          style: TextStyle(
-            color: primaryColor,
-            fontSize: 14,
-            decoration: TextDecoration.underline,
-            decorationColor: primaryColor,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        children: [
+          GestureDetector(
+            onTap: () => _showPrivacyPolicy(),
+            child: AuthLocalizedText(
+              "隐私政策",
+              style: TextStyle(
+                color: primaryColor,
+                fontSize: 14,
+                decoration: TextDecoration.underline,
+                decorationColor: primaryColor,
+              ),
+            ),
           ),
-        ),
+          if (EasyAuth().config.termsOfUseBuilder
+              case final WidgetBuilder builder)
+            GestureDetector(
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: builder)),
+              child: AuthLocalizedText(
+                '使用条款',
+                style: TextStyle(
+                  color: primaryColor,
+                  fontSize: 14,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
   /// 显示隐私政策页面
   void _showPrivacyPolicy() {
+    final builder = EasyAuth().config.privacyPolicyBuilder;
+    if (builder != null) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: builder));
+      return;
+    }
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('隐私政策'),
+        title: const AuthLocalizedText("隐私政策"),
         content: const SingleChildScrollView(
-          child: Text(
-            '我们非常重视您的隐私保护。\n\n'
+          child: AuthLocalizedText(
+            "我们非常重视您的隐私保护。\n\n"
             '当您使用我们的登录服务时，我们可能会收集以下信息：\n'
             '• 手机号码（用于短信验证码登录）\n'
             '• 邮箱地址（用于邮箱验证码登录）\n'
@@ -546,7 +573,7 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('关闭'),
+            child: const AuthLocalizedText("关闭"),
           ),
         ],
       ),

@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../easy_auth_core.dart';
@@ -87,7 +88,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
     if (input.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
+          content: AuthLocalizedText(
             widget.type == VerificationType.sms ? '请输入手机号' : '请输入邮箱地址',
           ),
           backgroundColor: Colors.red,
@@ -101,7 +102,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
       if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(input)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('请输入有效的手机号'),
+            content: AuthLocalizedText("请输入有效的手机号"),
             backgroundColor: Colors.red,
           ),
         );
@@ -111,7 +112,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
       if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(input)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('请输入有效的邮箱地址'),
+            content: AuthLocalizedText("请输入有效的邮箱地址"),
             backgroundColor: Colors.red,
           ),
         );
@@ -145,7 +146,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
+            content: AuthLocalizedText(
               widget.type == VerificationType.sms ? '验证码已发送' : '验证码已发送到邮箱',
             ),
             duration: const Duration(seconds: 2),
@@ -162,7 +163,10 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('发送失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("发送失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       widget.onLoginFailed?.call(e);
@@ -229,8 +233,8 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
             decoration:
                 widget.inputDecoration ??
                 InputDecoration(
-                  labelText: isSms ? '手机号' : '邮箱',
-                  hintText: isSms ? '请输入手机号' : '请输入邮箱地址',
+                  label: AuthLocalizedText(isSms ? '手机号' : '邮箱'),
+                  hint: AuthLocalizedText(isSms ? '请输入手机号' : '请输入邮箱地址'),
                   prefixIcon: Icon(
                     isSms ? Icons.phone : Icons.email_outlined,
                     color: primaryColor,
@@ -265,17 +269,17 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                 : TextInputType.emailAddress,
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return isSms ? '请输入手机号' : '请输入邮箱地址';
+                return resolveAuthText(context, isSms ? '请输入手机号' : '请输入邮箱地址');
               }
               if (isSms) {
                 if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(value)) {
-                  return '请输入有效的手机号';
+                  return resolveAuthText(context, '请输入有效的手机号');
                 }
               } else {
                 if (!RegExp(
                   r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
                 ).hasMatch(value)) {
-                  return '请输入有效的邮箱地址';
+                  return resolveAuthText(context, '请输入有效的邮箱地址');
                 }
               }
               return null;
@@ -294,8 +298,8 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                   decoration:
                       widget.codeDecoration ??
                       InputDecoration(
-                        labelText: '验证码',
-                        hintText: '请输入验证码',
+                        label: AuthLocalizedText('验证码'),
+                        hint: AuthLocalizedText('请输入验证码'),
                         prefixIcon: Icon(
                           Icons.lock_outline,
                           color: primaryColor,
@@ -342,17 +346,17 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                       : 4,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return '请输入验证码';
+                      return resolveAuthText(context, '请输入验证码');
                     }
                     if (EasyAuth().supportsAppTestAccounts &&
                         value.startsWith('test-')) {
                       return RegExp(r'^test-[A-Za-z0-9_-]{32}$').hasMatch(value)
                           ? null
-                          : '请输入完整测试验证码';
+                          : resolveAuthText(context, '请输入完整测试验证码');
                     }
                     if (_isReviewAccount) {
                       if (!RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(value)) {
-                        return '请输入完整审核访问码';
+                        return resolveAuthText(context, '请输入完整审核访问码');
                       }
                     } else if (!RegExp(r'^\d{4}$').hasMatch(value)) {
                       return '验证码为4位数字';
@@ -380,11 +384,15 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
                     child: _countdown > 0
-                        ? Text(
-                            '$_countdown秒',
+                        ? AuthLocalizedText(
+                            '{seconds}秒',
+                            args: {'seconds': _countdown},
                             style: const TextStyle(fontSize: 13),
                           )
-                        : const Text('发送验证码', style: TextStyle(fontSize: 13)),
+                        : const AuthLocalizedText(
+                            "发送验证码",
+                            style: TextStyle(fontSize: 13),
+                          ),
                   ),
                 ),
             ],
@@ -417,8 +425,8 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text(
-                      '登录',
+                  : const AuthLocalizedText(
+                      "登录",
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,

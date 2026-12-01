@@ -26,6 +26,13 @@ class EasyAuthConfig {
   /// Public AppOps app key. Enables app-scoped test codes for SMS and email.
   final String? appOpsAppKey;
 
+  /// Host-owned legal pages keep the policy accurate for each application.
+  final WidgetBuilder? privacyPolicyBuilder;
+  final WidgetBuilder? termsOfUseBuilder;
+
+  /// Translate SDK UI labels without translating account or user content.
+  final String Function(BuildContext context, String source)? textResolver;
+
   const EasyAuthConfig({
     required this.baseUrl,
     required this.tenantId,
@@ -39,6 +46,9 @@ class EasyAuthConfig {
     this.disabledLoginChannels = const {},
     this.reviewAccessEmail,
     this.appOpsAppKey,
+    this.privacyPolicyBuilder,
+    this.termsOfUseBuilder,
+    this.textResolver,
   });
 }
 

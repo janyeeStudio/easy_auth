@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'package:flutter/material.dart';
 import '../easy_auth_core.dart';
 import '../easy_auth_exception.dart' as auth_exception;
@@ -54,7 +55,7 @@ class ThirdPartyLoginButtons extends StatelessWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('微信登录成功'),
+              content: AuthLocalizedText("微信登录成功"),
               backgroundColor: Colors.green,
             ),
           );
@@ -78,7 +79,10 @@ class ThirdPartyLoginButtons extends StatelessWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('微信登录失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("微信登录失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       onLoginFailed?.call(e);
@@ -99,7 +103,7 @@ class ThirdPartyLoginButtons extends StatelessWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Apple登录成功'),
+              content: AuthLocalizedText("Apple登录成功"),
               backgroundColor: Colors.green,
             ),
           );
@@ -123,7 +127,10 @@ class ThirdPartyLoginButtons extends StatelessWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Apple登录失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("Apple登录失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       onLoginFailed?.call(e);
@@ -147,7 +154,7 @@ class ThirdPartyLoginButtons extends StatelessWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Google登录成功'),
+              content: AuthLocalizedText("Google登录成功"),
               backgroundColor: Colors.green,
             ),
           );
@@ -170,7 +177,7 @@ class ThirdPartyLoginButtons extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Google登录失败: $e'),
+            content: AuthLocalizedText("Google登录失败: {p0}", args: {"p0": (e)}),
             backgroundColor: Colors.red,
           ),
         );
