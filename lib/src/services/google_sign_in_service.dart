@@ -27,10 +27,9 @@ class GoogleSignInService {
       switch (event) {
         case GoogleSignInAuthenticationEventSignIn(:final user):
           _currentUser = user;
-          print('🔔 [GoogleSignIn] 用户登录事件: ${user.email}');
+
         case GoogleSignInAuthenticationEventSignOut():
           _currentUser = null;
-          print('🔔 [GoogleSignIn] 用户登出事件');
       }
     });
   }
@@ -59,7 +58,6 @@ class GoogleSignInService {
       );
     }
 
-    print('🔑 初始化GoogleSignIn - clientId: $clientId, serverClientId: $serverClientId');
     await GoogleSignIn.instance.initialize(
       clientId: clientId,
       serverClientId: serverClientId,
@@ -75,7 +73,6 @@ class GoogleSignInService {
   ]) async {
     try {
       final platform = getCurrentPlatform();
-      print('🔍 Google登录 - 平台: $platform');
 
       // 根据平台选择登录方式
       if (platform == 'android' || platform == 'ios' || platform == 'macos') {
@@ -86,7 +83,6 @@ class GoogleSignInService {
         return await _signInWebView(context);
       }
     } catch (e) {
-      print('❌ Google登录失败: $e');
       rethrow;
     }
   }
@@ -103,7 +99,6 @@ class GoogleSignInService {
         throw Exception('当前平台不支持Google原生认证');
       }
 
-      print('🔍 开始Google原生登录...');
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate(
             scopeHint: const <String>['openid', 'profile', 'email'],
@@ -111,7 +106,6 @@ class GoogleSignInService {
 
       _currentUser = googleUser;
 
-      print('✅ Google登录成功: ${googleUser.email}');
       final GoogleSignInAuthentication auth = googleUser.authentication;
 
       // 7.2.0 版本只返回 idToken，没有 accessToken
@@ -123,7 +117,6 @@ class GoogleSignInService {
         'platform': getCurrentPlatform(),
       };
     } catch (e) {
-      print('❌ Google原生登录失败: $e');
       rethrow;
     }
   }
@@ -134,16 +127,12 @@ class GoogleSignInService {
       final webService = WebGoogleLoginService();
       final result = await webService.signIn(context);
 
-      print('🔍 WebView登录服务返回结果: $result');
-
       if (result == null) {
-        print('❌ WebView登录被用户取消或失败');
         return null;
       }
 
       return result;
     } catch (e) {
-      print('❌ WebView登录失败: $e');
       rethrow;
     }
   }
@@ -154,9 +143,7 @@ class GoogleSignInService {
       await _ensureInitialized(tenantConfig);
       await GoogleSignIn.instance.signOut();
       _currentUser = null;
-      print('✅ Google登出成功');
     } catch (e) {
-      print('❌ Google登出失败: $e');
       rethrow;
     }
   }
@@ -193,7 +180,6 @@ class GoogleSignInService {
       }
       return false;
     } catch (e) {
-      print('❌ 检查Google登录状态失败: $e');
       return false;
     }
   }
@@ -216,7 +202,6 @@ class GoogleSignInService {
       }
       return account;
     } catch (e) {
-      print('❌ 获取当前Google用户失败: $e');
       return null;
     }
   }

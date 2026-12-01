@@ -19,8 +19,8 @@ class WechatLoginService {
     try {
       await _fluwx.registerApi(appId: appId, doOnIOS: true, doOnAndroid: true);
       _isInitialized = true;
-    } catch (e) {
-      print('⚠️ Failed to register WeChat API: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 

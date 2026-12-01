@@ -124,10 +124,8 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
 
     try {
       if (widget.type == VerificationType.sms) {
-        print('📱 发送短信验证码: $input');
         await EasyAuth().sendSMSCode(input);
       } else {
-        print('📧 发送邮箱验证码: $input');
         await EasyAuth().sendEmailCode(input);
       }
 
