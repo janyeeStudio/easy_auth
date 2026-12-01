@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'package:flutter/material.dart';
 import '../easy_auth_core.dart';
 import '../easy_auth_models.dart';
@@ -30,15 +31,17 @@ class LinkedAccountsPage extends StatefulWidget {
   ///
   /// 不提供时,sms/email 用内置最简 dialog;wechat/apple/google 走 SDK 默认路径
   /// (若调用方没接 google 平台 SDK,会抛 UnimplementedError —— UI 友好提示)。
-  final Future<BindResult?> Function(
-    BuildContext context,
-    String channelId,
-  )? customBindFlow;
+  final Future<BindResult?> Function(BuildContext context, String channelId)?
+  customBindFlow;
 
   /// 标题,默认 "登录方式管理"
   final String title;
 
-  const LinkedAccountsPage({super.key, this.customBindFlow, this.title = '登录方式管理'});
+  const LinkedAccountsPage({
+    super.key,
+    this.customBindFlow,
+    this.title = '登录方式管理',
+  });
 
   @override
   State<LinkedAccountsPage> createState() => _LinkedAccountsPageState();
@@ -82,14 +85,20 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('解绑登录方式'),
-        content: Text('确定解绑 "${ch.channelName}" 吗?\n解绑后将无法用该方式登录。'),
+        title: const AuthLocalizedText("解绑登录方式"),
+        content: AuthLocalizedText(
+          "确定解绑 \"{p0}\" 吗?\n解绑后将无法用该方式登录。",
+          args: {"p0": (ch.channelName)},
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const AuthLocalizedText("取消"),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('解绑'),
+            child: const AuthLocalizedText("解绑"),
           ),
         ],
       ),
@@ -98,13 +107,18 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     try {
       await EasyAuth().unbindChannel(ch.channelId);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已解绑')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: AuthLocalizedText("已解绑")));
       }
       await _reload();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('解绑失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("解绑失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     }
@@ -117,14 +131,39 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('选择登录方式', style: TextStyle(fontWeight: FontWeight.bold))),
+            const ListTile(
+              title: AuthLocalizedText(
+                "选择登录方式",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
             const Divider(height: 1),
-            const _ChannelOption(channelId: 'sms', label: '短信验证码', icon: Icons.sms),
-            const _ChannelOption(channelId: 'email', label: '邮箱验证码', icon: Icons.email),
+            const _ChannelOption(
+              channelId: 'sms',
+              label: '短信验证码',
+              icon: Icons.sms,
+            ),
+            const _ChannelOption(
+              channelId: 'email',
+              label: '邮箱验证码',
+              icon: Icons.email,
+            ),
             if (EasyAuth().isLoginChannelEnabled('wechat'))
-              const _ChannelOption(channelId: 'wechat', label: '微信', icon: Icons.chat),
-            const _ChannelOption(channelId: 'apple', label: 'Apple ID', icon: Icons.apple),
-            const _ChannelOption(channelId: 'google', label: 'Google', icon: Icons.g_mobiledata),
+              const _ChannelOption(
+                channelId: 'wechat',
+                label: '微信',
+                icon: Icons.chat,
+              ),
+            const _ChannelOption(
+              channelId: 'apple',
+              label: 'Apple ID',
+              icon: Icons.apple,
+            ),
+            const _ChannelOption(
+              channelId: 'google',
+              label: 'Google',
+              icon: Icons.g_mobiledata,
+            ),
           ],
         ),
       ),
@@ -135,7 +174,12 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     if (_channels.any((c) => c.channelId == channelId)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('该方式已绑定: $channelId')),
+          SnackBar(
+            content: AuthLocalizedText(
+              "该方式已绑定: {p0}",
+              args: {"p0": (channelId)},
+            ),
+          ),
         );
       }
       return;
@@ -158,7 +202,10 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('$channelId 绑定需要项目集成原生 SDK,请提供 customBindFlow'),
+              content: AuthLocalizedText(
+                "{p0} 绑定需要项目集成原生 SDK,请提供 customBindFlow",
+                args: {"p0": (channelId)},
+              ),
               duration: const Duration(seconds: 4),
             ),
           );
@@ -168,7 +215,10 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('绑定失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("绑定失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       return;
@@ -178,13 +228,21 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     if (!mounted) return;
     switch (result) {
       case BindOk():
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('绑定成功')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: AuthLocalizedText("绑定成功")));
         await _reload();
       case BindAlreadyBound():
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已经绑过了')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: AuthLocalizedText("已经绑过了")));
         await _reload();
       case BindConflict(:final conflictToken, :final other, :final current):
-        final action = await BindConflictDialog.show(context, other: other, current: current);
+        final action = await BindConflictDialog.show(
+          context,
+          other: other,
+          current: current,
+        );
         if (action != null && mounted) {
           try {
             final resolved = await EasyAuth().resolveBindConflict(
@@ -195,24 +253,35 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
             if (resolved is BindOk) {
               if (action == ResolveAction.meIntoOther) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已合并到对方账号,请重新登录')),
+                  const SnackBar(content: AuthLocalizedText("已合并到对方账号,请重新登录")),
                 );
                 // 当前 token 已失效,清本地 session
                 await EasyAuth().logout();
                 if (mounted) Navigator.pop(context);
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('合并完成')));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: AuthLocalizedText("合并完成")),
+                );
                 await _reload();
               }
             } else if (resolved is BindError) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('合并失败: ${resolved.message}'), backgroundColor: Colors.red),
+                SnackBar(
+                  content: AuthLocalizedText(
+                    "合并失败: {p0}",
+                    args: {"p0": (resolved.message)},
+                  ),
+                  backgroundColor: Colors.red,
+                ),
               );
             }
           } catch (e) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('合并失败: $e'), backgroundColor: Colors.red),
+                SnackBar(
+                  content: AuthLocalizedText("合并失败: {p0}", args: {"p0": (e)}),
+                  backgroundColor: Colors.red,
+                ),
               );
             }
           }
@@ -233,69 +302,90 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     bool? sent = false;
     sent = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) {
-        bool sending = false;
-        return AlertDialog(
-          title: Text(isSms ? '绑定手机号' : '绑定邮箱'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: ctrl1,
-                keyboardType: isSms ? TextInputType.phone : TextInputType.emailAddress,
-                decoration: InputDecoration(labelText: isSms ? '手机号' : '邮箱'),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: ctrl2,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: '验证码'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) {
+          bool sending = false;
+          return AlertDialog(
+            title: AuthLocalizedText(isSms ? '绑定手机号' : '绑定邮箱'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: ctrl1,
+                  keyboardType: isSms
+                      ? TextInputType.phone
+                      : TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    label: AuthLocalizedText(isSms ? '手机号' : '邮箱'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: ctrl2,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          label: AuthLocalizedText('验证码'),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: sending
-                        ? null
-                        : () async {
-                            final v = ctrl1.text.trim();
-                            if (v.isEmpty) return;
-                            setSt(() => sending = true);
-                            try {
-                              if (isSms) {
-                                await EasyAuth().apiClient.sendSMSCode(v);
-                              } else {
-                                await EasyAuth().apiClient.sendEmailCode(v);
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: sending
+                          ? null
+                          : () async {
+                              final v = ctrl1.text.trim();
+                              if (v.isEmpty) return;
+                              setSt(() => sending = true);
+                              try {
+                                if (isSms) {
+                                  await EasyAuth().apiClient.sendSMSCode(v);
+                                } else {
+                                  await EasyAuth().apiClient.sendEmailCode(v);
+                                }
+                                if (ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(
+                                      content: AuthLocalizedText("已发送"),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (ctx.mounted) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: AuthLocalizedText(
+                                        "发送失败: {p0}",
+                                        args: {"p0": (e)},
+                                      ),
+                                    ),
+                                  );
+                                }
+                              } finally {
+                                setSt(() => sending = false);
                               }
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  const SnackBar(content: Text('已发送')),
-                                );
-                              }
-                            } catch (e) {
-                              if (ctx.mounted) {
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text('发送失败: $e')),
-                                );
-                              }
-                            } finally {
-                              setSt(() => sending = false);
-                            }
-                          },
-                    child: const Text('发送'),
-                  ),
-                ],
+                            },
+                      child: const AuthLocalizedText("发送"),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const AuthLocalizedText("取消"),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const AuthLocalizedText("绑定"),
               ),
             ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('绑定')),
-          ],
-        );
-      }),
+          );
+        },
+      ),
     );
     if (sent != true) return null;
     final v = ctrl1.text.trim();
@@ -322,47 +412,60 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                        const SizedBox(height: 8),
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton(onPressed: _reload, child: const Text('重试')),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _reload,
+                      child: const AuthLocalizedText("重试"),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : _channels.isEmpty
+          ? const Center(child: AuthLocalizedText("暂无绑定的登录方式"))
+          : ListView.separated(
+              itemCount: _channels.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final c = _channels[i];
+                return ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.primaryContainer,
+                    child: Text(
+                      c.channelId.isNotEmpty
+                          ? c.channelId[0].toUpperCase()
+                          : '?',
                     ),
                   ),
-                )
-              : _channels.isEmpty
-                  ? const Center(child: Text('暂无绑定的登录方式'))
-                  : ListView.separated(
-                      itemCount: _channels.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final c = _channels[i];
-                        return ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                            child: Text(c.channelId.isNotEmpty ? c.channelId[0].toUpperCase() : '?'),
-                          ),
-                          title: Text(c.channelName),
-                          subtitle: Text(c.channelUserIdMasked),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.link_off, color: Colors.red),
-                            onPressed: () => _onUnbind(c),
-                            tooltip: '解绑',
-                          ),
-                        );
-                      },
-                    ),
+                  title: Text(c.channelName),
+                  subtitle: Text(c.channelUserIdMasked),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.link_off, color: Colors.red),
+                    onPressed: () => _onUnbind(c),
+                    tooltip: '解绑',
+                  ),
+                );
+              },
+            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _onAddChannel,
         icon: const Icon(Icons.add),
-        label: const Text('添加登录方式'),
+        label: const AuthLocalizedText("添加登录方式"),
       ),
     );
   }
@@ -372,7 +475,11 @@ class _ChannelOption extends StatelessWidget {
   final String channelId;
   final String label;
   final IconData icon;
-  const _ChannelOption({required this.channelId, required this.label, required this.icon});
+  const _ChannelOption({
+    required this.channelId,
+    required this.label,
+    required this.icon,
+  });
   @override
   Widget build(BuildContext context) {
     return ListTile(
@@ -392,11 +499,20 @@ class BindConfirmDialog {
     return showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('确认绑定'),
-        content: Text('即将把 "$channelId" 渠道绑定到当前账号。绑定后,使用该渠道登录会进入此账号。\n\n是否继续?'),
+        title: const AuthLocalizedText("确认绑定"),
+        content: AuthLocalizedText(
+          "即将把 \"{p0}\" 渠道绑定到当前账号。绑定后,使用该渠道登录会进入此账号。\n\n是否继续?",
+          args: {"p0": (channelId)},
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('确定绑定')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const AuthLocalizedText("取消"),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const AuthLocalizedText("确定绑定"),
+          ),
         ],
       ),
     );
@@ -417,7 +533,8 @@ class BindConflictDialog {
     return showDialog<ResolveAction>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _BindConflictDialogContent(other: other, current: current),
+      builder: (_) =>
+          _BindConflictDialogContent(other: other, current: current),
     );
   }
 }
@@ -427,7 +544,12 @@ class _BindConflictDialogContent extends StatelessWidget {
   final AccountSummary? current;
   const _BindConflictDialogContent({required this.other, this.current});
 
-  Widget _accountCard(BuildContext ctx, AccountSummary a, String label, Color color) {
+  Widget _accountCard(
+    BuildContext ctx,
+    AccountSummary a,
+    String label,
+    Color color,
+  ) {
     return Card(
       color: color.withValues(alpha: 0.08),
       child: Padding(
@@ -438,9 +560,16 @@ class _BindConflictDialogContent extends StatelessWidget {
             Row(
               children: [
                 if (a.avatar != null && a.avatar!.isNotEmpty)
-                  CircleAvatar(backgroundImage: NetworkImage(a.avatar!), radius: 18)
+                  CircleAvatar(
+                    backgroundImage: NetworkImage(a.avatar!),
+                    radius: 18,
+                  )
                 else
-                  CircleAvatar(backgroundColor: color, radius: 18, child: const Icon(Icons.person, color: Colors.white)),
+                  CircleAvatar(
+                    backgroundColor: color,
+                    radius: 18,
+                    child: const Icon(Icons.person, color: Colors.white),
+                  ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -448,10 +577,15 @@ class _BindConflictDialogContent extends StatelessWidget {
                     children: [
                       Text(label, style: Theme.of(ctx).textTheme.labelSmall),
                       Text(
-                        a.nickname?.isNotEmpty == true ? a.nickname! : '(未设置昵称)',
+                        a.nickname?.isNotEmpty == true
+                            ? a.nickname!
+                            : resolveAuthText(ctx, '(未设置昵称)'),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      Text(a.userIdMasked, style: Theme.of(ctx).textTheme.bodySmall),
+                      Text(
+                        a.userIdMasked,
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ),
@@ -462,7 +596,13 @@ class _BindConflictDialogContent extends StatelessWidget {
               spacing: 4,
               runSpacing: 4,
               children: a.boundChannels
-                  .map((c) => Chip(label: Text(c), padding: EdgeInsets.zero, visualDensity: VisualDensity.compact))
+                  .map(
+                    (c) => Chip(
+                      label: Text(c),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  )
                   .toList(),
             ),
           ],
@@ -474,14 +614,14 @@ class _BindConflictDialogContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('账号合并'),
+      title: const AuthLocalizedText("账号合并"),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('该登录方式已经在另一个账号下注册过了。如果都是你本人的,可以合并:'),
+            const AuthLocalizedText("该登录方式已经在另一个账号下注册过了。如果都是你本人的,可以合并:"),
             const SizedBox(height: 12),
             if (current != null) ...[
               _accountCard(context, current!, '当前账号', Colors.blue),
@@ -489,8 +629,8 @@ class _BindConflictDialogContent extends StatelessWidget {
             ],
             _accountCard(context, other, '已存在账号', Colors.orange),
             const SizedBox(height: 16),
-            const Text(
-              '合并不可撤销 (但 7 天内可申请回滚)。被吞掉的一方所有渠道 / 数据会迁到留下的一方。',
+            const AuthLocalizedText(
+              "合并不可撤销 (但 7 天内可申请回滚)。被吞掉的一方所有渠道 / 数据会迁到留下的一方。",
               style: TextStyle(color: Colors.red, fontSize: 12),
             ),
           ],
@@ -499,15 +639,15 @@ class _BindConflictDialogContent extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
+          child: const AuthLocalizedText("取消"),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, ResolveAction.meIntoOther),
-          child: const Text('保留对方,丢弃当前'),
+          child: const AuthLocalizedText("保留对方,丢弃当前"),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, ResolveAction.otherIntoMe),
-          child: const Text('保留当前,吞掉对方'),
+          child: const AuthLocalizedText("保留当前,吞掉对方"),
         ),
       ],
     );
