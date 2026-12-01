@@ -54,11 +54,10 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
   Future<void> _loginWithWechat(BuildContext context) async {
     try {
       onLoginStart?.call();
-      print('📱 开始微信登录...');
+
       final result = await EasyAuth().loginWithWechat();
 
       if (result.isSuccess) {
-        print('✅ 微信登录成功');
         if (!suppressFeedback && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -70,7 +69,6 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
         onLoginSuccess?.call(result);
       }
     } on auth_exception.PlatformException catch (e) {
-      print('❌ 微信登录失败: ${e.message}');
       if (!suppressFeedback && context.mounted) {
         String message = '微信登录失败';
         if (e.message.contains('APP_NOT_INSTALLED')) {
@@ -85,7 +83,6 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
       }
       onLoginFailed?.call(e);
     } catch (e) {
-      print('❌ 微信登录异常: $e');
       if (!suppressFeedback && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -102,12 +99,11 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
   Future<void> _loginWithApple(BuildContext context) async {
     try {
       onLoginStart?.call();
-      print('🍎 开始Apple登录...');
+
       // 检测平台，决定使用原生登录还是Web登录
       final result = await _performAppleLogin(context);
 
       if (result.isSuccess) {
-        print('✅ Apple登录成功');
         if (!suppressFeedback && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -119,7 +115,6 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
         onLoginSuccess?.call(result);
       }
     } on auth_exception.PlatformException catch (e) {
-      print('❌ Apple登录失败: ${e.message}');
       if (!suppressFeedback && context.mounted) {
         String message = 'Apple登录失败';
         if (e.message.contains('UNAVAILABLE')) {
@@ -134,7 +129,6 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
       }
       onLoginFailed?.call(e);
     } catch (e) {
-      print('❌ Apple登录异常: $e');
       if (!suppressFeedback && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -157,14 +151,12 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
   Future<void> _loginWithGoogle(BuildContext context) async {
     try {
       onLoginStart?.call();
-      print('🔍 开始Google登录...');
 
       // 调用 EasyAuth 的 Google 登录方法
       // 注意：需要在宿主应用中实现 GoogleSignInService
       final result = await EasyAuth().loginWithGoogle(context);
 
       if (result.isSuccess) {
-        print('✅ Google登录成功');
         if (!suppressFeedback && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -176,7 +168,6 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
         onLoginSuccess?.call(result);
       }
     } on auth_exception.PlatformException catch (e) {
-      print('❌ Google登录失败: ${e.message}');
       if (!suppressFeedback && context.mounted) {
         String message = 'Google登录失败';
         if (e.message.contains('UNAVAILABLE')) {
@@ -193,7 +184,6 @@ class EnhancedThirdPartyLoginButtons extends StatelessWidget {
       }
       onLoginFailed?.call(e);
     } catch (e) {
-      print('❌ Google登录异常: $e');
       if (!suppressFeedback && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

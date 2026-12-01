@@ -14,16 +14,12 @@ class WebAppleLoginService {
   /// 启动Web Apple登录
   Future<Map<String, dynamic>?> signIn(BuildContext context) async {
     try {
-      print('🍎 启动Web Apple登录...');
-
       // 构建登录URL
       final loginUrl = _buildLoginUrl();
-      print('🔗 登录URL: $loginUrl');
 
       // 使用WebView进行登录
       return await _showWebViewLogin(context, loginUrl);
     } catch (e) {
-      print('❌ Web Apple登录失败: $e');
       rethrow;
     }
   }

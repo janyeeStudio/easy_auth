@@ -115,8 +115,8 @@ class EasyAuth {
   Future<void> _loadTenantConfig() async {
     try {
       await reloadTenantConfig();
-    } catch (e) {
-      print('⚠️ 加载租户配置失败: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -131,8 +131,8 @@ class EasyAuth {
         // 尝试初始化微信服务（如果有缓存配置）
         _initWechatServiceIfNeeded(_tenantConfig!);
       }
-    } catch (e) {
-      print('⚠️ 读取租户配置缓存失败: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -142,8 +142,8 @@ class EasyAuth {
       final prefs = await SharedPreferences.getInstance();
       final jsonStr = jsonEncode(config.toJson());
       await prefs.setString('easy_auth_tenant_config', jsonStr);
-    } catch (e) {
-      print('⚠️ 写入租户配置缓存失败: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -226,10 +226,9 @@ class EasyAuth {
       if (appId != null && appId.isNotEmpty) {
         // ignore: discarded_futures
         _wechatService.init(appId);
-        print('✅ WeChat SDK initialized with AppID: $appId');
       }
-    } catch (e) {
-      print('⚠️ Failed to init WeChat service: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -333,8 +332,6 @@ class EasyAuth {
 
       // 检查WebView是否返回了callback_url
       if (result.containsKey('callbackUrl')) {
-        print('✅ WebView返回回调URL，调用后端登录接口');
-
         // 使用callback_url调用后端登录接口
         final callbackUrl = result['callbackUrl'] as String;
         final platform = result['platform'] as String? ?? 'web';
@@ -352,7 +349,6 @@ class EasyAuth {
       } else {
         // 传统方式：使用authCode和idToken调用API
         final platform = _detectPlatform();
-        print('🔍 Google登录 - 检测到平台: $platform');
 
         final loginResult = await apiClient.loginWithGoogle(
           authCode: result['authCode'] ?? '',
@@ -521,11 +517,9 @@ class EasyAuth {
   }) async {
     if (isLoggedIn) {
       // 已登录：显示用户信息
-      print('🔐 用户已登录，显示用户信息');
       _showUserInfoDialog(context, onUserInfoShown, onUserInfoAction);
     } else {
       // 未登录：显示登录页面
-      print('🔐 用户未登录，启动登录');
       try {
         final result = await showLoginPage(context);
         if (result.isSuccess) {
@@ -940,11 +934,11 @@ class EasyAuth {
       try {
         final googleService = GoogleSignInService();
         await googleService.signOut(_tenantConfig);
-      } catch (e) {
-        print('Warning: Google signOut failed: $e');
+      } catch (_) {
+        // This recovery is best effort; do not log authentication payloads.
       }
-    } catch (e) {
-      print('Warning: Logout API failed: $e');
+    } catch (_) {
+      // Local logout must finish even if the remote request fails.
     } finally {
       await _clearSession();
     }
@@ -1102,8 +1096,8 @@ class EasyAuth {
           _currentUser = UserInfo.fromJson(userInfoJson);
         }
       }
-    } catch (e) {
-      print('Failed to restore session: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -1112,8 +1106,8 @@ class EasyAuth {
     if (token == null) return;
     try {
       await getValidToken();
-    } catch (e) {
-      print('Restored token refresh failed: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -1175,7 +1169,6 @@ class EasyAuth {
         await getValidToken(forceRefresh: expiresAt == null);
       } catch (e) {
         failed = true;
-        print('Automatic token refresh failed: $e');
       } finally {
         _scheduleAutoRefresh(
           retryAfter: failed ? const Duration(minutes: 1) : null,

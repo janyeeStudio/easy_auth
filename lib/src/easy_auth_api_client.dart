@@ -35,36 +35,22 @@ class EasyAuthApiClient {
 
   /// 发送短信验证码
   Future<void> sendSMSCode(String phoneNumber) async {
-    print('📤 [sendSMSCode] URL: $baseUrl${EasyAuthApiPaths.sendSMSCode}');
-    print('📤 [sendSMSCode] TenantID: $tenantId');
-    print('📤 [sendSMSCode] Phone: $phoneNumber');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.sendSMSCode}'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'tenant_id': tenantId, 'phone': phoneNumber}),
     );
 
-    print('📥 [sendSMSCode] Status: ${response.statusCode}');
-    print('📥 [sendSMSCode] Response: ${response.body}');
-
     _handleResponse(response);
   }
 
   /// 发送邮箱验证码
   Future<void> sendEmailCode(String email) async {
-    print('📤 [sendEmailCode] URL: $baseUrl${EasyAuthApiPaths.sendEmailCode}');
-    print('📤 [sendEmailCode] TenantID: $tenantId');
-    print('📤 [sendEmailCode] Email: $email');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.sendEmailCode}'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'tenant_id': tenantId, 'email': email}),
     );
-
-    print('📥 [sendEmailCode] Status: ${response.statusCode}');
-    print('📥 [sendEmailCode] Response: ${response.body}');
 
     _handleResponse(response);
   }
@@ -74,9 +60,6 @@ class EasyAuthApiClient {
     required String phoneNumber,
     required String code,
   }) async {
-    print('📤 [loginWithSMS] 一次性登录');
-    print('   Phone: $phoneNumber');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -88,8 +71,6 @@ class EasyAuthApiClient {
         'channel_data': {'phone': phoneNumber, 'code': code},
       }),
     );
-
-    print('📥 [loginWithSMS] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -143,8 +124,6 @@ class EasyAuthApiClient {
   /// 微信登录（一次性完成）
   /// 需要先通过原生SDK获取authCode
   Future<LoginResult> loginWithWechat(String authCode) async {
-    print('📤 [loginWithWechat] 一次性登录');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -155,8 +134,6 @@ class EasyAuthApiClient {
         'channel_data': {'code': authCode},
       }),
     );
-
-    print('📥 [loginWithWechat] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -181,8 +158,6 @@ class EasyAuthApiClient {
     String? authCode,
     String? idToken,
   }) async {
-    print('📤 [loginWithApple] 一次性登录');
-
     // 构建 channel_data：原生仅需 id_token；如有 code 一并传递（后端原生路径忽略 code）
     final Map<String, dynamic> channelData = {};
     if (idToken != null) channelData['id_token'] = idToken;
@@ -198,8 +173,6 @@ class EasyAuthApiClient {
         'channel_data': channelData,
       }),
     );
-
-    print('📥 [loginWithApple] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -222,9 +195,6 @@ class EasyAuthApiClient {
     required String callbackUrl,
     String? platform,
   }) async {
-    print('📤 [loginWithAppleWeb] Web登录 - 平台: $platform');
-    print('   Callback URL: $callbackUrl');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -238,8 +208,6 @@ class EasyAuthApiClient {
         },
       }),
     );
-
-    print('📥 [loginWithAppleWeb] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -265,8 +233,6 @@ class EasyAuthApiClient {
     String? platform,
     String? callbackUrl,
   }) async {
-    print('📤 [loginWithGoogle] 一次性登录 - 平台: $platform');
-
     // 构建channel_data
     Map<String, dynamic> channelData = {};
 
@@ -299,8 +265,6 @@ class EasyAuthApiClient {
         'channel_data': channelData,
       }),
     );
-
-    print('📥 [loginWithGoogle] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -378,16 +342,11 @@ class EasyAuthApiClient {
   Future<TenantConfig> getTenantConfig() async {
     final url =
         '$baseUrl${EasyAuthApiPaths.getTenantConfig}?tenant_id=$tenantId';
-    print('🌐 [getTenantConfig] URL: $url');
-    print('🌐 [getTenantConfig] TenantID: $tenantId');
 
     final response = await _client.get(
       Uri.parse(url),
       headers: {'Content-Type': 'application/json'},
     );
-
-    print('🌐 [getTenantConfig] Status: ${response.statusCode}');
-    print('🌐 [getTenantConfig] Response: ${response.body}');
 
     final data = _handleResponse(response);
     return TenantConfig.fromJson(data);
@@ -421,9 +380,6 @@ class EasyAuthApiClient {
       }),
     );
 
-    print('📥 [bindChannel] Status: ${response.statusCode}');
-    print('📥 [bindChannel] Response: ${response.body}');
-
     final (status, body) = _rawJsonResponse(response);
     _checkAccountState(
       status,
@@ -455,9 +411,6 @@ class EasyAuthApiClient {
         'action': action.wire,
       }),
     );
-
-    print('📥 [resolveBindConflict] Status: ${response.statusCode}');
-    print('📥 [resolveBindConflict] Response: ${response.body}');
 
     final (status, body) = _rawJsonResponse(response);
     _checkAccountState(status, body);
