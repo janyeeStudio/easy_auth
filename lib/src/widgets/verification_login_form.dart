@@ -359,7 +359,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                         return resolveAuthText(context, '请输入完整审核访问码');
                       }
                     } else if (!RegExp(r'^\d{4}$').hasMatch(value)) {
-                      return '验证码为4位数字';
+                      return resolveAuthText(context, '验证码为4位数字');
                     }
                     return null;
                   },
