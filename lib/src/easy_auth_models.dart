@@ -33,6 +33,10 @@ class EasyAuthConfig {
   /// Translate SDK UI labels without translating account or user content.
   final String Function(BuildContext context, String source)? textResolver;
 
+  /// Optional bundled public settings for a first launch without connectivity.
+  /// The server still authorizes every login and may disable these channels.
+  final TenantConfig? initialTenantConfig;
+
   const EasyAuthConfig({
     required this.baseUrl,
     required this.tenantId,
@@ -49,6 +53,7 @@ class EasyAuthConfig {
     this.privacyPolicyBuilder,
     this.termsOfUseBuilder,
     this.textResolver,
+    this.initialTenantConfig,
   });
 }
 
