@@ -340,15 +340,22 @@ class EasyAuthApiClient {
 
   /// 获取租户配置（可用的登录渠道）
   Future<TenantConfig> getTenantConfig() async {
-    final url =
-        '$baseUrl${EasyAuthApiPaths.getTenantConfig}?tenant_id=$tenantId';
+    if (tenantId.trim().isEmpty) {
+      throw ConfigurationException('A non-empty tenant ID is required');
+    }
+    final url = Uri.parse(
+      '$baseUrl${EasyAuthApiPaths.getTenantConfig}',
+    ).replace(queryParameters: {'tenant_id': tenantId, 'scene_id': sceneId});
 
     final response = await _client.get(
-      Uri.parse(url),
+      url,
       headers: {'Content-Type': 'application/json'},
     );
 
     final data = _handleResponse(response);
+    if (data['tenant_id'] != tenantId || data['supported_channels'] is! List) {
+      throw ConfigurationException('Invalid tenant configuration response');
+    }
     return TenantConfig.fromJson(data);
   }
 

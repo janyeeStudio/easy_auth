@@ -28,23 +28,18 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
 
   // 租户配置加载状态 — 跟 EasyAuth().tenantConfig 一起决定 UI 分支
   bool _loadingConfig = false;
-  Object? _configError;
 
   @override
   void initState() {
     super.initState();
-    // 如果 init() 时已经拉到缓存 / 后台已加载完,直接用现成的;
-    // 否则主动拉一次(带 10 秒超时),失败就显示重试按钮 — 不再被动等 timer
-    if (EasyAuth().tenantConfig == null) {
-      _kickoffConfigLoad();
-    }
+    // Render local settings immediately; share the bounded background refresh.
+    unawaited(_kickoffConfigLoad());
   }
 
   Future<void> _kickoffConfigLoad() async {
     if (!mounted) return;
     setState(() {
-      _loadingConfig = true;
-      _configError = null;
+      _loadingConfig = EasyAuth().tenantConfig == null;
     });
     try {
       await EasyAuth().reloadTenantConfig().timeout(
@@ -53,11 +48,10 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
       );
       if (!mounted) return;
       setState(() => _loadingConfig = false);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _loadingConfig = false;
-        _configError = e;
       });
     }
   }
@@ -92,7 +86,13 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tenantConfig = EasyAuth().tenantConfig;
+    return ValueListenableBuilder<TenantConfig?>(
+      valueListenable: EasyAuth().tenantConfigListenable,
+      builder: (context, tenantConfig, _) => _buildPage(context, tenantConfig),
+    );
+  }
+
+  Widget _buildPage(BuildContext context, TenantConfig? tenantConfig) {
     final primaryColor = EasyAuth().primaryColor;
     final backgroundColor = EasyAuth().backgroundColor;
     final surfaceColor = EasyAuth().surfaceColor;
@@ -138,7 +138,6 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
 
     // 配置加载失败 — 显示错误 + 重试 + 关闭 (不再死循环卡死)
     if (tenantConfig == null) {
-      final err = _configError;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -161,7 +160,7 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                err?.toString() ?? resolveAuthText(context, '请稍后再试'),
+                resolveAuthText(context, '请稍后再试'),
                 style: TextStyle(
                   fontSize: 13,
                   color: isDarkMode ? Colors.grey[400] : Colors.grey[600],

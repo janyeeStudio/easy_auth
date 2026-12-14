@@ -16,6 +16,7 @@ import 'services/wechat_login_service.dart';
 import 'apple_login_platform.dart';
 import 'package:flutter/services.dart' as services;
 import 'widgets/easy_auth_login_page.dart';
+import 'tenant_config_cache.dart';
 
 /// EasyAuth核心类 - 纯Flutter包
 /// 提供统一的登录、登出、Token管理功能
@@ -25,6 +26,19 @@ class EasyAuth {
   UserInfo? _currentUser;
   String? _currentToken;
   TenantConfig? _tenantConfig; // 缓存租户配置（含可用登录方式）
+  final _tenantConfigChanges = ValueNotifier<TenantConfig?>(null);
+  Future<TenantConfig>? _tenantConfigFlight;
+  TenantConfigCache? _tenantConfigCache;
+  int _configGeneration = 0;
+
+  ValueListenable<TenantConfig?> get tenantConfigListenable =>
+      _tenantConfigChanges;
+
+  void _setTenantConfig(TenantConfig? value) {
+    _tenantConfig = value;
+    _tenantConfigChanges.value = value;
+  }
+
   Timer? _autoRefreshTimer;
   Future<String?>? _refreshInFlight;
   Future<LoginResult>? _appleLoginInFlight;
@@ -73,41 +87,98 @@ class EasyAuth {
   bool get supportsAppTestAccounts => _config?.appOpsAppKey?.isNotEmpty == true;
 
   /// 初始化EasyAuth
-  Future<void> init(EasyAuthConfig config) async {
+  Future<void> init(
+    EasyAuthConfig config, {
+    bool waitForSessionRefresh = true,
+    @visibleForTesting http.Client? httpClient,
+  }) async {
+    if (config.tenantId.trim().isEmpty) {
+      throw auth_exception.ConfigurationException(
+        'A non-empty tenant ID is required',
+      );
+    }
     _autoRefreshTimer?.cancel();
+    final generation = ++_configGeneration;
+    _tenantConfigFlight = null;
     _config = config;
+    _setTenantConfig(null);
+    final cache = _tenantConfigCache = TenantConfigCache(
+      baseUrl: config.baseUrl,
+      tenantId: config.tenantId,
+      sceneId: config.sceneId,
+    );
     _apiClient = EasyAuthApiClient(
       baseUrl: config.baseUrl,
       tenantId: config.tenantId,
       sceneId: config.sceneId,
       appOpsAppKey: config.appOpsAppKey,
+      httpClient: httpClient,
     );
+
+    // Restore presentation before any session refresh can touch the network.
+    final cached = await cache.read();
+    if (generation != _configGeneration) return;
+    final seed = config.initialTenantConfig;
+    _setTenantConfig(
+      cached ?? (seed?.tenantId == config.tenantId ? seed : null),
+    );
+    if (_tenantConfig != null) _initWechatServiceIfNeeded(_tenantConfig!);
+    unawaited(_refreshTenantConfigInBackground());
 
     // 先快速恢复本地会话，避免首屏白屏
     await _restoreSession();
     // Listeners can attach while the asynchronous restore is in progress.
     // Notify them when a still-valid session becomes available.
     if (isLoggedIn && _testTokenMatchesConfig(_currentToken!)) _emitSession();
-    await _maintainRestoredSession();
-    _scheduleAutoRefresh();
+    Future<void> maintainSession() async {
+      await _maintainRestoredSession();
+      if (generation == _configGeneration) _scheduleAutoRefresh();
+    }
 
-    // 优先从缓存加载租户配置（快速可用），随后后台刷新网络配置
-    await _loadTenantConfigFromCache();
-    // 后台刷新，不阻塞初始化
-    // ignore: discarded_futures
-    _refreshTenantConfigInBackground();
+    if (waitForSessionRefresh) {
+      await maintainSession();
+    } else {
+      unawaited(maintainSession());
+    }
   }
 
   /// 加载租户配置 — 抛错的版本(给 UI 重试用)
   ///
   /// 成功时:写 _tenantConfig + 落 cache + 初始化微信
   /// 失败时:抛 EasyAuthException,**让上层决定怎么显示**(LoginPage 会展示重试按钮)
-  Future<TenantConfig> reloadTenantConfig() async {
-    final config = await apiClient.getTenantConfig();
-    _tenantConfig = config;
-    await _saveTenantConfigToCache(config);
-    _initWechatServiceIfNeeded(config);
-    return config;
+  Future<TenantConfig> reloadTenantConfig() {
+    final existing = _tenantConfigFlight;
+    if (existing != null) return existing;
+    final client = apiClient;
+    final generation = _configGeneration;
+    final cache = _tenantConfigCache;
+    late final Future<TenantConfig> flight;
+    flight = _fetchTenantConfig(client, generation, cache).whenComplete(() {
+      if (identical(_tenantConfigFlight, flight)) {
+        _tenantConfigFlight = null;
+      }
+    });
+    _tenantConfigFlight = flight;
+    return flight;
+  }
+
+  Future<TenantConfig> _fetchTenantConfig(
+    EasyAuthApiClient client,
+    int generation,
+    TenantConfigCache? cache,
+  ) async {
+    final value = await client.getTenantConfig().timeout(
+      const Duration(seconds: 8),
+    );
+    if (generation != _configGeneration) {
+      throw auth_exception.ConfigurationException(
+        'Login configuration changed',
+      );
+    }
+    _setTenantConfig(value);
+    _initWechatServiceIfNeeded(value);
+    await cache?.write(value);
+    return value;
   }
 
   /// 加载租户配置 — 兼容旧名,内部走 [reloadTenantConfig] 但吞错
@@ -115,33 +186,6 @@ class EasyAuth {
   Future<void> _loadTenantConfig() async {
     try {
       await reloadTenantConfig();
-    } catch (_) {
-      // This recovery is best effort; do not log authentication payloads.
-    }
-  }
-
-  /// 从缓存加载租户配置，提升启动速度
-  Future<void> _loadTenantConfigFromCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = prefs.getString('easy_auth_tenant_config');
-      if (jsonStr != null && jsonStr.isNotEmpty) {
-        final json = jsonDecode(jsonStr) as Map<String, dynamic>;
-        _tenantConfig = TenantConfig.fromJson(json);
-        // 尝试初始化微信服务（如果有缓存配置）
-        _initWechatServiceIfNeeded(_tenantConfig!);
-      }
-    } catch (_) {
-      // This recovery is best effort; do not log authentication payloads.
-    }
-  }
-
-  /// 保存租户配置到缓存
-  Future<void> _saveTenantConfigToCache(TenantConfig config) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = jsonEncode(config.toJson());
-      await prefs.setString('easy_auth_tenant_config', jsonStr);
     } catch (_) {
       // This recovery is best effort; do not log authentication payloads.
     }
@@ -1217,7 +1261,10 @@ class EasyAuth {
     _appleLoginInFlight = null;
     _config = null;
     _apiClient = null;
-    _tenantConfig = null;
+    _configGeneration++;
+    _tenantConfigFlight = null;
+    _tenantConfigCache = null;
+    _setTenantConfig(null);
     await _clearSession();
   }
 
