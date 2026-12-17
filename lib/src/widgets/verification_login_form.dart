@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../easy_auth_core.dart';
@@ -30,6 +31,9 @@ class VerificationLoginForm extends StatefulWidget {
   /// 主题色
   final Color? primaryColor;
 
+  /// Optional account whose access code is supplied out of band for review.
+  final String? reviewAccessEmail;
+
   const VerificationLoginForm({
     super.key,
     required this.type,
@@ -42,16 +46,14 @@ class VerificationLoginForm extends StatefulWidget {
     this.loginButtonStyle,
     this.countdownSeconds = 60,
     this.primaryColor,
+    this.reviewAccessEmail,
   });
 
   @override
   State<VerificationLoginForm> createState() => _VerificationLoginFormState();
 }
 
-enum VerificationType {
-  sms,
-  email,
-}
+enum VerificationType { sms, email }
 
 class _VerificationLoginFormState extends State<VerificationLoginForm> {
   final _inputController = TextEditingController();
@@ -61,6 +63,14 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
   bool _loading = false;
   int _countdown = 0;
   Timer? _timer;
+
+  bool get _isReviewAccount {
+    final email = widget.reviewAccessEmail ?? EasyAuth().reviewAccessEmail;
+    return widget.type == VerificationType.email &&
+        email != null &&
+        _inputController.text.trim().toLowerCase() ==
+            email.trim().toLowerCase();
+  }
 
   @override
   void dispose() {
@@ -72,13 +82,15 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
 
   /// 发送验证码
   Future<void> _sendCode() async {
-    if (_countdown > 0) return;
+    if (_countdown > 0 || _isReviewAccount) return;
 
     final input = _inputController.text.trim();
     if (input.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(widget.type == VerificationType.sms ? '请输入手机号' : '请输入邮箱地址'),
+          content: AuthLocalizedText(
+            widget.type == VerificationType.sms ? '请输入手机号' : '请输入邮箱地址',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -89,14 +101,20 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
     if (widget.type == VerificationType.sms) {
       if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(input)) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请输入有效的手机号'), backgroundColor: Colors.red),
+          const SnackBar(
+            content: AuthLocalizedText("请输入有效的手机号"),
+            backgroundColor: Colors.red,
+          ),
         );
         return;
       }
     } else {
-      if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(input)) {
+      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$').hasMatch(input)) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请输入有效的邮箱地址'), backgroundColor: Colors.red),
+          const SnackBar(
+            content: AuthLocalizedText("请输入有效的邮箱地址"),
+            backgroundColor: Colors.red,
+          ),
         );
         return;
       }
@@ -126,7 +144,9 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(widget.type == VerificationType.sms ? '验证码已发送' : '验证码已发送到邮箱'),
+            content: AuthLocalizedText(
+              widget.type == VerificationType.sms ? '验证码已发送' : '验证码已发送到邮箱',
+            ),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -141,7 +161,10 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('发送失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("发送失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       widget.onLoginFailed?.call(e);
@@ -200,10 +223,16 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
           // 输入框（手机号或邮箱）
           TextFormField(
             controller: _inputController,
-            decoration: widget.inputDecoration ??
+            onChanged: (_) {
+              if ((widget.reviewAccessEmail ?? EasyAuth().reviewAccessEmail) !=
+                  null)
+                setState(() {});
+            },
+            decoration:
+                widget.inputDecoration ??
                 InputDecoration(
-                  labelText: isSms ? '手机号' : '邮箱',
-                  hintText: isSms ? '请输入手机号' : '请输入邮箱地址',
+                  label: AuthLocalizedText(isSms ? '手机号' : '邮箱'),
+                  hint: AuthLocalizedText(isSms ? '请输入手机号' : '请输入邮箱地址'),
                   prefixIcon: Icon(
                     isSms ? Icons.phone : Icons.email_outlined,
                     color: primaryColor,
@@ -233,18 +262,22 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                     vertical: 12,
                   ),
                 ),
-            keyboardType: isSms ? TextInputType.phone : TextInputType.emailAddress,
+            keyboardType: isSms
+                ? TextInputType.phone
+                : TextInputType.emailAddress,
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return isSms ? '请输入手机号' : '请输入邮箱地址';
+                return resolveAuthText(context, isSms ? '请输入手机号' : '请输入邮箱地址');
               }
               if (isSms) {
                 if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(value)) {
-                  return '请输入有效的手机号';
+                  return resolveAuthText(context, '请输入有效的手机号');
                 }
               } else {
-                if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
-                  return '请输入有效的邮箱地址';
+                if (!RegExp(
+                  r'^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$',
+                ).hasMatch(value)) {
+                  return resolveAuthText(context, '请输入有效的邮箱地址');
                 }
               }
               return null;
@@ -260,10 +293,11 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
               Expanded(
                 child: TextFormField(
                   controller: _codeController,
-                  decoration: widget.codeDecoration ??
+                  decoration:
+                      widget.codeDecoration ??
                       InputDecoration(
-                        labelText: '验证码',
-                        hintText: '请输入验证码',
+                        label: AuthLocalizedText('验证码'),
+                        hint: AuthLocalizedText('请输入验证码'),
                         prefixIcon: Icon(
                           Icons.lock_outline,
                           color: primaryColor,
@@ -297,43 +331,68 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                         ),
                         counterText: '',
                       ),
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
+                  keyboardType:
+                      _isReviewAccount || EasyAuth().supportsAppTestAccounts
+                      ? TextInputType.visiblePassword
+                      : TextInputType.number,
+                  obscureText: _isReviewAccount,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength:
+                      _isReviewAccount || EasyAuth().supportsAppTestAccounts
+                      ? 64
+                      : 4,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return '请输入验证码';
+                      return resolveAuthText(context, '请输入验证码');
                     }
-                    if (value.length != 4) {
-                      return '验证码为4位数字';
+                    if (EasyAuth().supportsAppTestAccounts &&
+                        value.startsWith('test-')) {
+                      return RegExp(r'^test-[A-Za-z0-9_-]{32}$').hasMatch(value)
+                          ? null
+                          : resolveAuthText(context, '请输入完整测试验证码');
+                    }
+                    if (_isReviewAccount) {
+                      if (!RegExp(r'^[A-Za-z0-9_-]{32,64}$').hasMatch(value)) {
+                        return resolveAuthText(context, '请输入完整审核访问码');
+                      }
+                    } else if (!RegExp(r'^\d{4}$').hasMatch(value)) {
+                      return resolveAuthText(context, '验证码为4位数字');
                     }
                     return null;
                   },
                 ),
               ),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 110,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: _countdown > 0 || _loading ? null : _sendCode,
-                  style: widget.sendButtonStyle ??
-                      ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor.withValues(alpha: 0.1),
-                        foregroundColor: primaryColor,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+              if (!_isReviewAccount)
+                SizedBox(
+                  width: 110,
+                  height: 56,
+                  child: ElevatedButton(
+                    onPressed: _countdown > 0 || _loading ? null : _sendCode,
+                    style:
+                        widget.sendButtonStyle ??
+                        ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor.withValues(alpha: 0.1),
+                          foregroundColor: primaryColor,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                  child: _countdown > 0
-                      ? Text(
-                          '$_countdown秒',
-                          style: const TextStyle(fontSize: 13),
-                        )
-                      : const Text('发送验证码', style: TextStyle(fontSize: 13)),
+                    child: _countdown > 0
+                        ? AuthLocalizedText(
+                            '{seconds}秒',
+                            args: {'seconds': _countdown},
+                            style: const TextStyle(fontSize: 13),
+                          )
+                        : const AuthLocalizedText(
+                            "发送验证码",
+                            style: TextStyle(fontSize: 13),
+                          ),
+                  ),
                 ),
-              ),
             ],
           ),
 
@@ -344,7 +403,8 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
             height: 52,
             child: ElevatedButton(
               onPressed: _loading ? null : _login,
-              style: widget.loginButtonStyle ??
+              style:
+                  widget.loginButtonStyle ??
                   ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                     foregroundColor: Colors.white,
@@ -363,8 +423,8 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                         color: Colors.white,
                       ),
                     )
-                  : const Text(
-                      '登录',
+                  : const AuthLocalizedText(
+                      "登录",
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
@@ -377,4 +437,3 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
     );
   }
 }
-

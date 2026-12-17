@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart' as apple;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'easy_auth_models.dart';
@@ -15,6 +16,7 @@ import 'services/wechat_login_service.dart';
 import 'apple_login_platform.dart';
 import 'package:flutter/services.dart' as services;
 import 'widgets/easy_auth_login_page.dart';
+import 'tenant_config_cache.dart';
 
 /// EasyAuth核心类 - 纯Flutter包
 /// 提供统一的登录、登出、Token管理功能
@@ -24,6 +26,24 @@ class EasyAuth {
   UserInfo? _currentUser;
   String? _currentToken;
   TenantConfig? _tenantConfig; // 缓存租户配置（含可用登录方式）
+  final _tenantConfigChanges = ValueNotifier<TenantConfig?>(null);
+  Future<TenantConfig>? _tenantConfigFlight;
+  TenantConfigCache? _tenantConfigCache;
+  int _configGeneration = 0;
+
+  ValueListenable<TenantConfig?> get tenantConfigListenable =>
+      _tenantConfigChanges;
+
+  void _setTenantConfig(TenantConfig? value) {
+    _tenantConfig = value;
+    _tenantConfigChanges.value = value;
+  }
+
+  Timer? _autoRefreshTimer;
+  Future<String?>? _refreshInFlight;
+  Future<LoginResult>? _appleLoginInFlight;
+  final StreamController<AuthSession?> _sessionController =
+      StreamController<AuthSession?>.broadcast();
 
   // Wechat Service
   final WechatLoginService _wechatService = WechatLoginService();
@@ -51,39 +71,117 @@ class EasyAuth {
   /// 详见 [MergeEvent] 的文档示例。
   Stream<MergeEvent> get onAccountMerge => _accountMergeController.stream;
 
+  /// Emits a new snapshot after login/token refresh, and null after logout or
+  /// expiration. Consumers should use this instead of caching currentToken.
+  Stream<AuthSession?> get onSessionChanged => _sessionController.stream;
+
   static final EasyAuth _instance = EasyAuth._internal();
   factory EasyAuth() => _instance;
   EasyAuth._internal();
 
+  String? get reviewAccessEmail =>
+      _config?.reviewAccessEmail ??
+      (_config?.tenantId == 'kiku_app' && _config?.sceneId == 'app_native'
+          ? 'app-review@kiku.test'
+          : null);
+
+  bool get macOSUsesIOSGoogleClient => _config?.macOSUsesIOSGoogleClient ?? false;
+
+  bool get supportsAppTestAccounts => _config?.appOpsAppKey?.isNotEmpty == true;
+
   /// 初始化EasyAuth
-  Future<void> init(EasyAuthConfig config) async {
+  Future<void> init(
+    EasyAuthConfig config, {
+    bool waitForSessionRefresh = true,
+    @visibleForTesting http.Client? httpClient,
+  }) async {
+    if (config.tenantId.trim().isEmpty) {
+      throw auth_exception.ConfigurationException(
+        'A non-empty tenant ID is required',
+      );
+    }
+    _autoRefreshTimer?.cancel();
+    final generation = ++_configGeneration;
+    _tenantConfigFlight = null;
     _config = config;
-    _apiClient = EasyAuthApiClient(
+    _setTenantConfig(null);
+    final cache = _tenantConfigCache = TenantConfigCache(
       baseUrl: config.baseUrl,
       tenantId: config.tenantId,
       sceneId: config.sceneId,
     );
+    _apiClient = EasyAuthApiClient(
+      baseUrl: config.baseUrl,
+      tenantId: config.tenantId,
+      sceneId: config.sceneId,
+      appOpsAppKey: config.appOpsAppKey,
+      httpClient: httpClient,
+    );
+
+    // Restore presentation before any session refresh can touch the network.
+    final cached = await cache.read();
+    if (generation != _configGeneration) return;
+    final seed = config.initialTenantConfig;
+    _setTenantConfig(
+      cached ?? (seed?.tenantId == config.tenantId ? seed : null),
+    );
+    if (_tenantConfig != null) _initWechatServiceIfNeeded(_tenantConfig!);
+    unawaited(_refreshTenantConfigInBackground());
 
     // 先快速恢复本地会话，避免首屏白屏
     await _restoreSession();
+    // Listeners can attach while the asynchronous restore is in progress.
+    // Notify them when a still-valid session becomes available.
+    if (isLoggedIn && _testTokenMatchesConfig(_currentToken!)) _emitSession();
+    Future<void> maintainSession() async {
+      await _maintainRestoredSession();
+      if (generation == _configGeneration) _scheduleAutoRefresh();
+    }
 
-    // 优先从缓存加载租户配置（快速可用），随后后台刷新网络配置
-    await _loadTenantConfigFromCache();
-    // 后台刷新，不阻塞初始化
-    // ignore: discarded_futures
-    _refreshTenantConfigInBackground();
+    if (waitForSessionRefresh) {
+      await maintainSession();
+    } else {
+      unawaited(maintainSession());
+    }
   }
 
   /// 加载租户配置 — 抛错的版本(给 UI 重试用)
   ///
   /// 成功时:写 _tenantConfig + 落 cache + 初始化微信
   /// 失败时:抛 EasyAuthException,**让上层决定怎么显示**(LoginPage 会展示重试按钮)
-  Future<TenantConfig> reloadTenantConfig() async {
-    final config = await apiClient.getTenantConfig();
-    _tenantConfig = config;
-    await _saveTenantConfigToCache(config);
-    _initWechatServiceIfNeeded(config);
-    return config;
+  Future<TenantConfig> reloadTenantConfig() {
+    final existing = _tenantConfigFlight;
+    if (existing != null) return existing;
+    final client = apiClient;
+    final generation = _configGeneration;
+    final cache = _tenantConfigCache;
+    late final Future<TenantConfig> flight;
+    flight = _fetchTenantConfig(client, generation, cache).whenComplete(() {
+      if (identical(_tenantConfigFlight, flight)) {
+        _tenantConfigFlight = null;
+      }
+    });
+    _tenantConfigFlight = flight;
+    return flight;
+  }
+
+  Future<TenantConfig> _fetchTenantConfig(
+    EasyAuthApiClient client,
+    int generation,
+    TenantConfigCache? cache,
+  ) async {
+    final value = await client.getTenantConfig().timeout(
+      const Duration(seconds: 8),
+    );
+    if (generation != _configGeneration) {
+      throw auth_exception.ConfigurationException(
+        'Login configuration changed',
+      );
+    }
+    _setTenantConfig(value);
+    _initWechatServiceIfNeeded(value);
+    await cache?.write(value);
+    return value;
   }
 
   /// 加载租户配置 — 兼容旧名,内部走 [reloadTenantConfig] 但吞错
@@ -91,35 +189,8 @@ class EasyAuth {
   Future<void> _loadTenantConfig() async {
     try {
       await reloadTenantConfig();
-    } catch (e) {
-      print('⚠️ 加载租户配置失败: $e');
-    }
-  }
-
-  /// 从缓存加载租户配置，提升启动速度
-  Future<void> _loadTenantConfigFromCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = prefs.getString('easy_auth_tenant_config');
-      if (jsonStr != null && jsonStr.isNotEmpty) {
-        final json = jsonDecode(jsonStr) as Map<String, dynamic>;
-        _tenantConfig = TenantConfig.fromJson(json);
-        // 尝试初始化微信服务（如果有缓存配置）
-        _initWechatServiceIfNeeded(_tenantConfig!);
-      }
-    } catch (e) {
-      print('⚠️ 读取租户配置缓存失败: $e');
-    }
-  }
-
-  /// 保存租户配置到缓存
-  Future<void> _saveTenantConfigToCache(TenantConfig config) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final jsonStr = jsonEncode(config.toJson());
-      await prefs.setString('easy_auth_tenant_config', jsonStr);
-    } catch (e) {
-      print('⚠️ 写入租户配置缓存失败: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -156,6 +227,12 @@ class EasyAuth {
     return _config!;
   }
 
+  /// Whether [init] has installed a usable SDK configuration.
+  bool get isInitialized => _config != null && _apiClient != null;
+
+  bool isLoginChannelEnabled(String channelId) =>
+      !(_config?.disabledLoginChannels.contains(channelId) ?? false);
+
   /// API客户端
   EasyAuthApiClient get apiClient {
     if (_apiClient == null) {
@@ -180,10 +257,12 @@ class EasyAuth {
   String? get currentToken => _currentToken;
 
   /// 是否已登录
-  bool get isLoggedIn => _currentToken != null;
+  bool get isLoggedIn =>
+      _currentToken != null && !_isTokenExpired(_currentToken!);
 
   /// 初始化微信服务
   void _initWechatServiceIfNeeded(TenantConfig config) {
+    if (!isLoginChannelEnabled('wechat')) return;
     try {
       SupportedChannelInfo? wechatChannel;
       for (final c in config.supportedChannels) {
@@ -196,10 +275,9 @@ class EasyAuth {
       if (appId != null && appId.isNotEmpty) {
         // ignore: discarded_futures
         _wechatService.init(appId);
-        print('✅ WeChat SDK initialized with AppID: $appId');
       }
-    } catch (e) {
-      print('⚠️ Failed to init WeChat service: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
   }
 
@@ -303,8 +381,6 @@ class EasyAuth {
 
       // 检查WebView是否返回了callback_url
       if (result.containsKey('callbackUrl')) {
-        print('✅ WebView返回回调URL，调用后端登录接口');
-
         // 使用callback_url调用后端登录接口
         final callbackUrl = result['callbackUrl'] as String;
         final platform = result['platform'] as String? ?? 'web';
@@ -322,7 +398,6 @@ class EasyAuth {
       } else {
         // 传统方式：使用authCode和idToken调用API
         final platform = _detectPlatform();
-        print('🔍 Google登录 - 检测到平台: $platform');
 
         final loginResult = await apiClient.loginWithGoogle(
           authCode: result['authCode'] ?? '',
@@ -361,16 +436,36 @@ class EasyAuth {
   // 已移除对外的统一 login() 方法，改为全屏 LoginPage
 
   /// Apple登录（内部API，供组件使用）
-  Future<LoginResult> loginWithApple([BuildContext? context]) async {
+  Future<LoginResult> loginWithApple([BuildContext? context]) {
+    final active = _appleLoginInFlight;
+    if (active != null) return active;
+    late final Future<LoginResult> operation;
+    operation = _runAppleLogin(context).whenComplete(() {
+      if (identical(_appleLoginInFlight, operation)) {
+        _appleLoginInFlight = null;
+      }
+    });
+    _appleLoginInFlight = operation;
+    return operation;
+  }
+
+  Future<LoginResult> _runAppleLogin(BuildContext? context) async {
     try {
-      print('🍎 启动Apple登录...');
-      return await _performAppleLogin(context);
-    } catch (e, stackTrace) {
-      throw auth_exception.AuthenticationException(
-        'Apple login failed: $e',
-        originalError: e,
-        stackTrace: stackTrace,
+      // The legacy API client prints response bodies. Suppress raw Apple-flow
+      // logs here: neither native credentials nor exchanged tokens are public.
+      return await runZoned(
+        () => _performAppleLogin(context),
+        zoneSpecification: ZoneSpecification(print: (_, _, _, _) {}),
       );
+    } on auth_exception.PlatformException {
+      rethrow;
+    } on auth_exception.EasyAuthException catch (error) {
+      throw auth_exception.AuthenticationException(
+        'Apple 登录会话兑换失败${error.statusCode == null ? '' : '（状态码 ${error.statusCode}）'}，请重试或联系支持',
+        statusCode: error.statusCode,
+      );
+    } catch (_) {
+      throw auth_exception.AuthenticationException('Apple 登录暂时无法完成，请稍后重试');
     }
   }
 
@@ -471,11 +566,9 @@ class EasyAuth {
   }) async {
     if (isLoggedIn) {
       // 已登录：显示用户信息
-      print('🔐 用户已登录，显示用户信息');
       _showUserInfoDialog(context, onUserInfoShown, onUserInfoAction);
     } else {
       // 未登录：显示登录页面
-      print('🔐 用户未登录，启动登录');
       try {
         final result = await showLoginPage(context);
         if (result.isSuccess) {
@@ -722,48 +815,34 @@ class EasyAuth {
   Future<LoginResult> _performAppleLogin([BuildContext? context]) async {
     // 平台规则：
     // - iOS => 原生登录（内置原生服务）
-    // - macOS Developer ID / Web / Android / Windows / Linux => WebView 登录
+    // - macOS App Store with the capability => native; Developer ID => WebView
     final useNative = _shouldUseAppleNative();
 
     if (useNative) {
       try {
         return await _loginWithAppleNative();
-      } on services.MissingPluginException catch (e) {
-        // 原生插件未注册 — 极少见(sign_in_with_apple 没装好)
-        print('🍎 [native-apple] MissingPluginException: $e');
-        if (context != null) return await _loginWithAppleWeb(context);
-        rethrow;
-      } on services.PlatformException catch (e) {
-        // 这是最常见的 native 失败路径(iOS 缺 Capability)
-        //   code='1000' / domain='AKAuthenticationError' = 用户取消,不该兜底
-        //   code='1001' / authorizedOperation 失败 = 系统拒绝
-        //   code='AuthenticationServices' + canceled-by-user = 用户取消
-        //   其他都很可能是配置缺失,打详细 log 帮业务方诊断
-        print(
-          '🍎 [native-apple] PlatformException: code=${e.code} '
-          'message=${e.message} details=${e.details}',
+      } on apple.SignInWithAppleAuthorizationException catch (error) {
+        throw auth_exception.PlatformException(
+          error.code == apple.AuthorizationErrorCode.canceled
+              ? 'USER_CANCELLED'
+              : 'APPLE_NATIVE_${error.code.name.toUpperCase()}',
+          platform: 'apple',
         );
-        final cancelled =
-            (e.code == '1000' ||
-            (e.message ?? '').toLowerCase().contains('cancel'));
-        if (cancelled) {
-          // 用户主动取消 → 不要回落 web
-          throw auth_exception.PlatformException(
-            'User cancelled',
-            platform: 'apple',
-          );
-        }
-        // 配置缺失 / 系统拒绝 → 回落 web,但打条提醒
-        print(
-          '🍎 [native-apple] 可能是 iOS 缺 Sign in with Apple '
-          'entitlement;回落到 WebView 登录。详细配置见 SETUP_GUIDE。',
+      } on services.MissingPluginException {
+        throw auth_exception.PlatformException(
+          'APPLE_NATIVE_UNAVAILABLE',
+          platform: 'apple',
         );
-        if (context != null) return await _loginWithAppleWeb(context);
-        rethrow;
-      } catch (e, st) {
-        print('🍎 [native-apple] 未知错误: $e\n$st');
-        if (context != null) return await _loginWithAppleWeb(context);
-        rethrow;
+      } on apple.SignInWithAppleNotSupportedException {
+        throw auth_exception.PlatformException(
+          'APPLE_NATIVE_UNAVAILABLE',
+          platform: 'apple',
+        );
+      } on services.PlatformException {
+        throw auth_exception.PlatformException(
+          'APPLE_NATIVE_UNKNOWN',
+          platform: 'apple',
+        );
       }
     }
 
@@ -778,7 +857,10 @@ class EasyAuth {
 
   /// 是否应使用 Apple 原生登录。Developer ID macOS 不支持该 capability。
   bool _shouldUseAppleNative() {
-    return shouldUseNativeAppleLogin(defaultTargetPlatform);
+    return shouldUseNativeAppleLogin(
+      defaultTargetPlatform,
+      nativeMacOS: _config?.nativeAppleLoginOnMacOS ?? false,
+    );
   }
 
   /// Apple原生登录（私有方法）
@@ -786,16 +868,17 @@ class EasyAuth {
     // 使用内置原生服务
     final result = await NativeAppleLoginService().signIn();
 
-    if (result == null) {
+    final idToken = result?['idToken'];
+    if (idToken is! String || idToken.trim().isEmpty) {
       throw auth_exception.PlatformException(
-        'User cancelled',
+        'APPLE_NATIVE_INVALIDRESPONSE',
         platform: 'apple',
       );
     }
 
     final loginResult = await apiClient.loginWithApple(
-      idToken: result['idToken'],
-      authCode: result['authCode'],
+      idToken: idToken,
+      authCode: result?['authCode'],
     );
 
     if (loginResult.isSuccess && loginResult.token != null) {
@@ -849,6 +932,9 @@ class EasyAuth {
 
   /// 微信登录
   Future<LoginResult> loginWithWechat() async {
+    if (!isLoginChannelEnabled('wechat')) {
+      throw auth_exception.PlatformException('微信登录已停用', platform: 'wechat');
+    }
     try {
       // 1. 获取Auth Code
       final authCode = await _wechatService.login();
@@ -888,35 +974,106 @@ class EasyAuth {
   /// 登出
   Future<void> logout() async {
     try {
-      if (_currentToken != null) {
-        await apiClient.logout(_currentToken!);
+      final token = _currentToken;
+      if (token != null && _tokenPayload(token)?['user_type'] != 'test') {
+        await apiClient.logout(token);
       }
 
       // 同时登出第三方服务
       try {
         final googleService = GoogleSignInService();
         await googleService.signOut(_tenantConfig);
-      } catch (e) {
-        print('Warning: Google signOut failed: $e');
+      } catch (_) {
+        // This recovery is best effort; do not log authentication payloads.
       }
-    } catch (e) {
-      print('Warning: Logout API failed: $e');
+    } catch (_) {
+      // Local logout must finish even if the remote request fails.
     } finally {
       await _clearSession();
     }
   }
 
-  /// 刷新Token
-  Future<void> refreshToken() async {
-    if (_currentToken == null) return;
+  /// Signs out only the captured session, never a login that replaced it.
+  /// This deliberately avoids global provider sign-out, which cannot be bound
+  /// to this token and could disconnect a newer Google session.
+  Future<bool> logoutIfSessionMatches({
+    required String expectedUserId,
+    required String expectedToken,
+  }) async {
+    bool matches() =>
+        expectedUserId.isNotEmpty &&
+        _currentUser?.userId == expectedUserId &&
+        _currentToken == expectedToken;
 
+    if (!matches()) return false;
+    if (_tokenPayload(expectedToken)?['user_type'] != 'test') {
+      try {
+        await apiClient.logout(expectedToken);
+      } catch (_) {
+        // A failed remote revoke must not prevent this session's local sign-out.
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (!matches()) return false;
+
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+    _currentToken = null;
+    _currentUser = null;
+    // Enqueue both removals before yielding, so a later login's writes follow
+    // them. Do not use _clearSession(), which awaits between these operations.
+    final removals = [
+      prefs.remove('easy_auth_token'),
+      prefs.remove('easy_auth_user_info'),
+    ];
+    _sessionController.add(null);
+    await Future.wait(removals);
+    return true;
+  }
+
+  /// Force-refreshes the current token and returns the replacement. A
+  /// transient refresh error does not discard an access token that is still
+  /// valid; an already-expired token is cleared because it cannot authorize
+  /// application requests anymore.
+  Future<String?> refreshToken() {
+    return getValidToken(forceRefresh: true);
+  }
+
+  /// Returns a token with at least [minValidity] remaining. Concurrent callers
+  /// share one refresh request, which also makes a 401 retry safe to use from
+  /// multiple API clients.
+  Future<String?> getValidToken({
+    bool forceRefresh = false,
+    Duration minValidity = const Duration(minutes: 5),
+  }) async {
+    final token = _currentToken;
+    if (token == null) return null;
+
+    final expiresAt = _tokenExpiresAt(token);
+    if (_tokenPayload(token)?['user_type'] == 'test') {
+      if (!_testTokenMatchesConfig(token) ||
+          expiresAt == null ||
+          !expiresAt.isAfter(DateTime.now())) {
+        await _clearSession();
+        return null;
+      }
+      return forceRefresh ? null : token;
+    }
+    final hasEnoughLifetime =
+        expiresAt == null || expiresAt.difference(DateTime.now()) > minValidity;
+    if (!forceRefresh && hasEnoughLifetime) return token;
+
+    final activeRefresh = _refreshInFlight;
+    if (activeRefresh != null) return activeRefresh;
+
+    final refresh = _refreshCurrentToken(token);
+    _refreshInFlight = refresh;
     try {
-      final newToken = await apiClient.refreshToken(_currentToken!);
-      _currentToken = newToken;
-      await _saveToken(newToken);
-    } catch (e) {
-      print('Token refresh failed: $e');
-      await _clearSession();
+      return await refresh;
+    } finally {
+      if (identical(_refreshInFlight, refresh)) {
+        _refreshInFlight = null;
+      }
     }
   }
 
@@ -958,18 +1115,25 @@ class EasyAuth {
     if (userInfo != null) {
       await _saveUserInfo(userInfo);
     }
+    _emitSession();
+    _scheduleAutoRefresh();
   }
 
   Future<void> _clearSession() async {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
     _currentToken = null;
     _currentUser = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('easy_auth_token');
     await prefs.remove('easy_auth_user_info');
+    _sessionController.add(null);
   }
 
   Future<void> _restoreSession() async {
     try {
+      _currentToken = null;
+      _currentUser = null;
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('easy_auth_token');
       final userInfoStr = prefs.getString('easy_auth_user_info');
@@ -981,9 +1145,132 @@ class EasyAuth {
           _currentUser = UserInfo.fromJson(userInfoJson);
         }
       }
-    } catch (e) {
-      print('Failed to restore session: $e');
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
     }
+  }
+
+  Future<void> _maintainRestoredSession() async {
+    final token = _currentToken;
+    if (token == null) return;
+    try {
+      await getValidToken();
+    } catch (_) {
+      // This recovery is best effort; do not log authentication payloads.
+    }
+  }
+
+  Future<String?> _refreshCurrentToken(String token) async {
+    try {
+      final newToken = await apiClient.refreshToken(token);
+      // A login may have replaced the session while this request was running.
+      if (_currentToken != token) {
+        return _currentToken;
+      }
+      _currentToken = newToken;
+      await _saveToken(newToken);
+      _emitSession();
+      _scheduleAutoRefresh();
+      return newToken;
+    } catch (e) {
+      if (_isTokenExpired(token) && _currentToken == token) {
+        await _clearSession();
+      }
+      rethrow;
+    }
+  }
+
+  void _emitSession() {
+    final token = _currentToken;
+    if (token != null) {
+      _sessionController.add(AuthSession(token: token, userInfo: _currentUser));
+    }
+  }
+
+  void _scheduleAutoRefresh({Duration? retryAfter}) {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+    final config = _config;
+    final token = _currentToken;
+    if (config == null || token == null) return;
+    final expiresAt = _tokenExpiresAt(token);
+    if (_tokenPayload(token)?['user_type'] == 'test' && expiresAt != null) {
+      _autoRefreshTimer = Timer(expiresAt.difference(DateTime.now()), () {
+        if (_currentToken == token) unawaited(_clearSession());
+      });
+      return;
+    }
+    if (!config.enableAutoRefresh) return;
+
+    var interval = config.autoRefreshInterval ?? const Duration(minutes: 15);
+    if (interval <= Duration.zero) interval = const Duration(minutes: 15);
+    var delay = retryAfter ?? interval;
+    if (retryAfter == null && expiresAt != null) {
+      final untilRefresh =
+          expiresAt.difference(DateTime.now()) - const Duration(minutes: 5);
+      if (untilRefresh < delay) delay = untilRefresh;
+    }
+    if (delay <= Duration.zero) delay = const Duration(seconds: 1);
+
+    _autoRefreshTimer = Timer(delay, () async {
+      var failed = false;
+      try {
+        await getValidToken(forceRefresh: expiresAt == null);
+      } catch (e) {
+        failed = true;
+      } finally {
+        _scheduleAutoRefresh(
+          retryAfter: failed ? const Duration(minutes: 1) : null,
+        );
+      }
+    });
+  }
+
+  Map<String, dynamic>? _tokenPayload(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return null;
+      return jsonDecode(
+            utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+          )
+          as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  DateTime? _tokenExpiresAt(String token) {
+    final exp = _tokenPayload(token)?['exp'];
+    if (exp is! num) return null;
+    return DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+  }
+
+  bool _isTokenExpired(String token) {
+    final expiresAt = _tokenExpiresAt(token);
+    return expiresAt != null && !expiresAt.isAfter(DateTime.now());
+  }
+
+  bool _testTokenMatchesConfig(String token) {
+    final claims = _tokenPayload(token);
+    if (claims?['user_type'] != 'test') return true;
+    return supportsAppTestAccounts &&
+        claims?['client_id'] == 'appops-test:${_config?.appOpsAppKey}' &&
+        claims?['tenant_id'] == _config?.tenantId;
+  }
+
+  @visibleForTesting
+  Future<void> resetForTesting() async {
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
+    _refreshInFlight = null;
+    _appleLoginInFlight = null;
+    _config = null;
+    _apiClient = null;
+    _configGeneration++;
+    _tenantConfigFlight = null;
+    _tenantConfigCache = null;
+    _setTenantConfig(null);
+    await _clearSession();
   }
 
   Future<void> _saveToken(String token) async {

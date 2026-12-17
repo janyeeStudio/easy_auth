@@ -12,12 +12,14 @@ class EasyAuthApiClient {
   final String baseUrl;
   final String tenantId;
   final String sceneId;
+  final String? appOpsAppKey;
   final http.Client? httpClient;
 
   EasyAuthApiClient({
     required String baseUrl,
     required this.tenantId,
     required this.sceneId,
+    this.appOpsAppKey,
     this.httpClient,
   }) : baseUrl = _normalizeBaseUrl(baseUrl);
 
@@ -33,32 +35,22 @@ class EasyAuthApiClient {
 
   /// 发送短信验证码
   Future<void> sendSMSCode(String phoneNumber) async {
-    print('📤 [sendSMSCode] URL: $baseUrl${EasyAuthApiPaths.sendSMSCode}');
-    print('📤 [sendSMSCode] TenantID: $tenantId');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.sendSMSCode}'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'tenant_id': tenantId, 'phone': phoneNumber}),
     );
 
-    print('📥 [sendSMSCode] Status: ${response.statusCode}');
-
     _handleResponse(response);
   }
 
   /// 发送邮箱验证码
   Future<void> sendEmailCode(String email) async {
-    print('📤 [sendEmailCode] URL: $baseUrl${EasyAuthApiPaths.sendEmailCode}');
-    print('📤 [sendEmailCode] TenantID: $tenantId');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.sendEmailCode}'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'tenant_id': tenantId, 'email': email}),
     );
-
-    print('📥 [sendEmailCode] Status: ${response.statusCode}');
 
     _handleResponse(response);
   }
@@ -68,8 +60,6 @@ class EasyAuthApiClient {
     required String phoneNumber,
     required String code,
   }) async {
-    print('📤 [loginWithSMS] 一次性登录');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -77,11 +67,10 @@ class EasyAuthApiClient {
         'tenant_id': tenantId,
         'scene_id': sceneId,
         'channel_id': 'sms',
+        if (appOpsAppKey != null) 'app_key': appOpsAppKey,
         'channel_data': {'phone': phoneNumber, 'code': code},
       }),
     );
-
-    print('📥 [loginWithSMS] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -104,8 +93,6 @@ class EasyAuthApiClient {
     required String email,
     required String code,
   }) async {
-    print('📤 [loginWithEmail] 一次性登录');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -113,11 +100,10 @@ class EasyAuthApiClient {
         'tenant_id': tenantId,
         'scene_id': sceneId,
         'channel_id': 'email',
+        if (appOpsAppKey != null) 'app_key': appOpsAppKey,
         'channel_data': {'email': email, 'code': code},
       }),
     );
-
-    print('📥 [loginWithEmail] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -138,8 +124,6 @@ class EasyAuthApiClient {
   /// 微信登录（一次性完成）
   /// 需要先通过原生SDK获取authCode
   Future<LoginResult> loginWithWechat(String authCode) async {
-    print('📤 [loginWithWechat] 一次性登录');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -150,8 +134,6 @@ class EasyAuthApiClient {
         'channel_data': {'code': authCode},
       }),
     );
-
-    print('📥 [loginWithWechat] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -176,8 +158,6 @@ class EasyAuthApiClient {
     String? authCode,
     String? idToken,
   }) async {
-    print('📤 [loginWithApple] 一次性登录');
-
     // 构建 channel_data：原生仅需 id_token；如有 code 一并传递（后端原生路径忽略 code）
     final Map<String, dynamic> channelData = {};
     if (idToken != null) channelData['id_token'] = idToken;
@@ -193,8 +173,6 @@ class EasyAuthApiClient {
         'channel_data': channelData,
       }),
     );
-
-    print('📥 [loginWithApple] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -217,8 +195,6 @@ class EasyAuthApiClient {
     required String callbackUrl,
     String? platform,
   }) async {
-    print('📤 [loginWithAppleWeb] Web登录 - 平台: $platform');
-
     final response = await _client.post(
       Uri.parse('$baseUrl${EasyAuthApiPaths.directLogin}'),
       headers: {'Content-Type': 'application/json'},
@@ -232,8 +208,6 @@ class EasyAuthApiClient {
         },
       }),
     );
-
-    print('📥 [loginWithAppleWeb] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -259,8 +233,6 @@ class EasyAuthApiClient {
     String? platform,
     String? callbackUrl,
   }) async {
-    print('📤 [loginWithGoogle] 一次性登录 - 平台: $platform');
-
     // 构建channel_data
     Map<String, dynamic> channelData = {};
 
@@ -293,8 +265,6 @@ class EasyAuthApiClient {
         'channel_data': channelData,
       }),
     );
-
-    print('📥 [loginWithGoogle] Status: ${response.statusCode}');
 
     final data = _handleResponse(response);
 
@@ -370,19 +340,22 @@ class EasyAuthApiClient {
 
   /// 获取租户配置（可用的登录渠道）
   Future<TenantConfig> getTenantConfig() async {
-    final url =
-        '$baseUrl${EasyAuthApiPaths.getTenantConfig}?tenant_id=$tenantId';
-    print('🌐 [getTenantConfig] URL: $url');
-    print('🌐 [getTenantConfig] TenantID: $tenantId');
+    if (tenantId.trim().isEmpty) {
+      throw ConfigurationException('A non-empty tenant ID is required');
+    }
+    final url = Uri.parse(
+      '$baseUrl${EasyAuthApiPaths.getTenantConfig}',
+    ).replace(queryParameters: {'tenant_id': tenantId, 'scene_id': sceneId});
 
     final response = await _client.get(
-      Uri.parse(url),
+      url,
       headers: {'Content-Type': 'application/json'},
     );
 
-    print('🌐 [getTenantConfig] Status: ${response.statusCode}');
-
     final data = _handleResponse(response);
+    if (data['tenant_id'] != tenantId || data['supported_channels'] is! List) {
+      throw ConfigurationException('Invalid tenant configuration response');
+    }
     return TenantConfig.fromJson(data);
   }
 
@@ -402,7 +375,9 @@ class EasyAuthApiClient {
     required Map<String, dynamic> channelData,
   }) async {
     final response = await _client.post(
-      Uri.parse('$baseUrl${EasyAuthApiPaths.bindChannel}?token=${Uri.encodeComponent(token)}'),
+      Uri.parse(
+        '$baseUrl${EasyAuthApiPaths.bindChannel}?token=${Uri.encodeComponent(token)}',
+      ),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'tenant_id': tenantId,
@@ -412,17 +387,19 @@ class EasyAuthApiClient {
       }),
     );
 
-    print('📥 [bindChannel] Status: ${response.statusCode}');
-
     final (status, body) = _rawJsonResponse(response);
-    _checkAccountState(status, body); // 401 + account_merged 等特殊错误抛 AccountStateException
+    _checkAccountState(
+      status,
+      body,
+    ); // 401 + account_merged 等特殊错误抛 AccountStateException
 
     // 200(ok/already_bound) 或 409(conflict),body 直接是 BindChannelV2Result 形态
     if (status == 200 || status == 409) {
       return BindResult.fromJson(body ?? {}, httpStatus: status);
     }
     // 其它都是真错误
-    final msg = body?['message'] as String? ?? body?['msg'] as String? ?? response.body;
+    final msg =
+        body?['message'] as String? ?? body?['msg'] as String? ?? response.body;
     return BindError(message: 'HTTP $status: $msg');
   }
 
@@ -442,14 +419,13 @@ class EasyAuthApiClient {
       }),
     );
 
-    print('📥 [resolveBindConflict] Status: ${response.statusCode}');
-
     final (status, body) = _rawJsonResponse(response);
     _checkAccountState(status, body);
     if (status == 200) {
       return BindResult.fromJson(body ?? {}, httpStatus: status);
     }
-    final msg = body?['message'] as String? ?? body?['msg'] as String? ?? response.body;
+    final msg =
+        body?['message'] as String? ?? body?['msg'] as String? ?? response.body;
     return BindError(message: 'HTTP $status: $msg');
   }
 
@@ -464,9 +440,13 @@ class EasyAuthApiClient {
     required String token,
     required List<int> pngBytes,
   }) async {
-    final uri = Uri.parse('$baseUrl${EasyAuthApiPaths.updateAvatar}?token=${Uri.encodeComponent(token)}');
+    final uri = Uri.parse(
+      '$baseUrl${EasyAuthApiPaths.updateAvatar}?token=${Uri.encodeComponent(token)}',
+    );
     final req = http.MultipartRequest('POST', uri)
-      ..files.add(http.MultipartFile.fromBytes('file', pngBytes, filename: 'avatar.png'));
+      ..files.add(
+        http.MultipartFile.fromBytes('file', pngBytes, filename: 'avatar.png'),
+      );
     final streamed = await _client.send(req);
     final response = await http.Response.fromStream(streamed);
     final data = _handleResponse(response);
@@ -505,11 +485,15 @@ class EasyAuthApiClient {
   /// 列当前 user 的绑定渠道(channel_user_id 脱敏)
   Future<List<LinkedChannel>> myChannels(String token) async {
     final response = await _client.get(
-      Uri.parse('$baseUrl${EasyAuthApiPaths.myChannels}?token=${Uri.encodeComponent(token)}'),
+      Uri.parse(
+        '$baseUrl${EasyAuthApiPaths.myChannels}?token=${Uri.encodeComponent(token)}',
+      ),
       headers: {'Content-Type': 'application/json'},
     );
     final data = _handleResponseAsList(response);
-    return data.map((e) => LinkedChannel.fromJson(e as Map<String, dynamic>)).toList();
+    return data
+        .map((e) => LinkedChannel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   /// _rawJsonResponse 不抛异常的 HTTP 解析,给 bind/resolve 用 — 它们要区分
@@ -517,7 +501,8 @@ class EasyAuthApiClient {
   (int, Map<String, dynamic>?) _rawJsonResponse(http.Response response) {
     Map<String, dynamic>? body;
     try {
-      body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      body =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     } catch (_) {
       body = null;
     }
@@ -541,9 +526,13 @@ class EasyAuthApiClient {
   List<dynamic> _handleResponseAsList(http.Response response) {
     Map<String, dynamic>? json;
     try {
-      json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      json =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     } catch (e) {
-      throw EasyAuthException('HTTP ${response.statusCode}: ${response.body}', statusCode: response.statusCode);
+      throw EasyAuthException(
+        'HTTP ${response.statusCode}: ${response.body}',
+        statusCode: response.statusCode,
+      );
     }
     _checkAccountState(response.statusCode, json);
     if (response.statusCode != 200) {
@@ -552,7 +541,10 @@ class EasyAuthApiClient {
     }
     final code = json['code'] as int?;
     if (code != 0 && code != 200) {
-      throw EasyAuthException(json['msg'] as String? ?? 'unknown', statusCode: code);
+      throw EasyAuthException(
+        json['msg'] as String? ?? 'unknown',
+        statusCode: code,
+      );
     }
     return (json['data'] as List<dynamic>?) ?? [];
   }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'web_google_login_service.dart';
+import '../easy_auth_core.dart';
 import '../easy_auth_models.dart';
 
 /// Google登录服务类
@@ -27,9 +28,9 @@ class GoogleSignInService {
       switch (event) {
         case GoogleSignInAuthenticationEventSignIn(:final user):
           _currentUser = user;
+
         case GoogleSignInAuthenticationEventSignOut():
           _currentUser = null;
-          print('🔔 [GoogleSignIn] 用户登出事件');
       }
     });
   }
@@ -58,7 +59,6 @@ class GoogleSignInService {
       );
     }
 
-    print('🔑 初始化GoogleSignIn - clientId: $clientId, serverClientId: $serverClientId');
     await GoogleSignIn.instance.initialize(
       clientId: clientId,
       serverClientId: serverClientId,
@@ -74,7 +74,6 @@ class GoogleSignInService {
   ]) async {
     try {
       final platform = getCurrentPlatform();
-      print('🔍 Google登录 - 平台: $platform');
 
       // 根据平台选择登录方式
       if (platform == 'android' || platform == 'ios' || platform == 'macos') {
@@ -85,7 +84,6 @@ class GoogleSignInService {
         return await _signInWebView(context);
       }
     } catch (e) {
-      print('❌ Google登录失败: $e');
       rethrow;
     }
   }
@@ -102,7 +100,6 @@ class GoogleSignInService {
         throw Exception('当前平台不支持Google原生认证');
       }
 
-      print('🔍 开始Google原生登录...');
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate(
             scopeHint: const <String>['openid', 'profile', 'email'],
@@ -121,7 +118,6 @@ class GoogleSignInService {
         'platform': getCurrentPlatform(),
       };
     } catch (e) {
-      print('❌ Google原生登录失败: $e');
       rethrow;
     }
   }
@@ -132,16 +128,12 @@ class GoogleSignInService {
       final webService = WebGoogleLoginService();
       final result = await webService.signIn(context);
 
-      print('🔍 WebView登录服务返回结果: $result');
-
       if (result == null) {
-        print('❌ WebView登录被用户取消或失败');
         return null;
       }
 
       return result;
     } catch (e) {
-      print('❌ WebView登录失败: $e');
       rethrow;
     }
   }
@@ -152,9 +144,7 @@ class GoogleSignInService {
       await _ensureInitialized(tenantConfig);
       await GoogleSignIn.instance.signOut();
       _currentUser = null;
-      print('✅ Google登出成功');
     } catch (e) {
-      print('❌ Google登出失败: $e');
       rethrow;
     }
   }
@@ -168,7 +158,7 @@ class GoogleSignInService {
     } else if (Platform.isIOS) {
       return 'ios';
     } else if (Platform.isMacOS) {
-      return 'macos';
+      return EasyAuth().macOSUsesIOSGoogleClient ? 'ios' : 'macos';
     } else if (Platform.isWindows) {
       return 'windows';
     } else if (Platform.isLinux) {
@@ -191,7 +181,6 @@ class GoogleSignInService {
       }
       return false;
     } catch (e) {
-      print('❌ 检查Google登录状态失败: $e');
       return false;
     }
   }
@@ -214,7 +203,6 @@ class GoogleSignInService {
       }
       return account;
     } catch (e) {
-      print('❌ 获取当前Google用户失败: $e');
       return null;
     }
   }

@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
@@ -61,7 +62,10 @@ class _UserCenterPageState extends State<UserCenterPage> {
   Future<void> _pickAndUploadAvatar() async {
     if (_busy) return;
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery, requestFullMetadata: false);
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      requestFullMetadata: false,
+    );
     if (picked == null) return;
 
     // crop 到方形,后续 resize 到 200x200 PNG
@@ -90,11 +94,16 @@ class _UserCenterPageState extends State<UserCenterPage> {
       final result = await EasyAuth().updateAvatar(pngBytes);
       if (!mounted) return;
       setState(() => _avatarEtag = result.etag);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('头像已更新')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: AuthLocalizedText("头像已更新")));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('上传失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("上传失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -107,16 +116,22 @@ class _UserCenterPageState extends State<UserCenterPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('修改昵称'),
+        title: const AuthLocalizedText("修改昵称"),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           maxLength: 32,
-          decoration: const InputDecoration(labelText: '昵称'),
+          decoration: const InputDecoration(label: AuthLocalizedText('昵称')),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('保存')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const AuthLocalizedText("取消"),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const AuthLocalizedText("保存"),
+          ),
         ],
       ),
     );
@@ -129,12 +144,17 @@ class _UserCenterPageState extends State<UserCenterPage> {
       await EasyAuth().updateUserInfo(nickname: newNick);
       if (mounted) {
         setState(() {}); // currentUser 已被 updateUserInfo 同步更新
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('昵称已更新')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: AuthLocalizedText("昵称已更新")));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('修改失败: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: AuthLocalizedText("修改失败: {p0}", args: {"p0": (e)}),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -146,14 +166,17 @@ class _UserCenterPageState extends State<UserCenterPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('退出登录'),
-        content: const Text('确定要退出当前账号吗?'),
+        title: const AuthLocalizedText("退出登录"),
+        content: const AuthLocalizedText("确定要退出当前账号吗?"),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const AuthLocalizedText("取消"),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('退出'),
+            child: const AuthLocalizedText("退出"),
           ),
         ],
       ),
@@ -171,7 +194,7 @@ class _UserCenterPageState extends State<UserCenterPage> {
     if (user == null) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.title)),
-        body: const Center(child: Text('未登录')),
+        body: const Center(child: AuthLocalizedText("未登录")),
       );
     }
     final avatarUrl = EasyAuth().myAvatarUrl(etag: _avatarEtag);
@@ -191,25 +214,41 @@ class _UserCenterPageState extends State<UserCenterPage> {
                     children: [
                       CircleAvatar(
                         radius: 48,
-                        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                        backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.primaryContainer,
+                        backgroundImage: avatarUrl != null
+                            ? NetworkImage(avatarUrl)
+                            : null,
                         child: avatarUrl == null
                             ? Text(
-                                (user.nickname ?? user.userId).characters.first.toUpperCase(),
-                                style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                                (user.nickname ?? user.userId).characters.first
+                                    .toUpperCase(),
+                                style: const TextStyle(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               )
                             : null,
                       ),
                       Positioned(
-                        right: 0, bottom: 0,
+                        right: 0,
+                        bottom: 0,
                         child: Container(
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             color: Theme.of(context).colorScheme.primary,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 2),
+                            border: Border.all(
+                              color: Theme.of(context).scaffoldBackgroundColor,
+                              width: 2,
+                            ),
                           ),
-                          child: const Icon(Icons.camera_alt, size: 14, color: Colors.white),
+                          child: const Icon(
+                            Icons.camera_alt,
+                            size: 14,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ],
@@ -221,8 +260,12 @@ class _UserCenterPageState extends State<UserCenterPage> {
               // 昵称(就地编辑)
               ListTile(
                 leading: const Icon(Icons.person_outline),
-                title: const Text('昵称'),
-                subtitle: Text(user.nickname?.isNotEmpty == true ? user.nickname! : '未设置'),
+                title: const AuthLocalizedText("昵称"),
+                subtitle: Text(
+                  user.nickname?.isNotEmpty == true
+                      ? user.nickname!
+                      : resolveAuthText(context, '未设置'),
+                ),
                 trailing: const Icon(Icons.edit, size: 18),
                 onTap: _editNickname,
               ),
@@ -230,19 +273,26 @@ class _UserCenterPageState extends State<UserCenterPage> {
               // user_id 脱敏 + 长按复制
               ListTile(
                 leading: const Icon(Icons.fingerprint),
-                title: const Text('用户 ID'),
+                title: const AuthLocalizedText("用户 ID"),
                 subtitle: Text(_maskUserId(user.userId)),
                 trailing: const Icon(Icons.copy, size: 18),
                 onTap: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('长按复制完整 ID:${user.userId}')),
+                    SnackBar(
+                      content: AuthLocalizedText(
+                        "长按复制完整 ID:{p0}",
+                        args: {"p0": (user.userId)},
+                      ),
+                    ),
                   );
                 },
                 onLongPress: () {
                   // 复制完整 user_id 到剪贴板 — 需要 services.Clipboard
                   // 这里只 toast 提示,业务 app 想真复制自己接 Clipboard
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('已复制(请实现 Clipboard)')),
+                    const SnackBar(
+                      content: AuthLocalizedText("已复制(请实现 Clipboard)"),
+                    ),
                   );
                 },
               ),
@@ -250,13 +300,13 @@ class _UserCenterPageState extends State<UserCenterPage> {
               if (user.email != null && user.email!.isNotEmpty)
                 ListTile(
                   leading: const Icon(Icons.email_outlined),
-                  title: const Text('邮箱'),
+                  title: const AuthLocalizedText("邮箱"),
                   subtitle: Text(user.email!),
                 ),
               if (user.phone != null && user.phone!.isNotEmpty)
                 ListTile(
                   leading: const Icon(Icons.phone_outlined),
-                  title: const Text('手机号'),
+                  title: const AuthLocalizedText("手机号"),
                   subtitle: Text(user.phone!),
                 ),
 
@@ -269,12 +319,13 @@ class _UserCenterPageState extends State<UserCenterPage> {
               // 管理登录方式 — 跳 LinkedAccountsPage
               ListTile(
                 leading: const Icon(Icons.link, color: Colors.blue),
-                title: const Text('管理登录方式'),
-                subtitle: const Text('绑定 / 解绑 微信 / 邮箱 / 手机号 等'),
+                title: const AuthLocalizedText("管理登录方式"),
+                subtitle: const AuthLocalizedText("绑定 / 解绑 微信 / 邮箱 / 手机号 等"),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => const LinkedAccountsPage(),
-                )),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const LinkedAccountsPage()),
+                ),
               ),
 
               const Divider(height: 32),
@@ -282,7 +333,10 @@ class _UserCenterPageState extends State<UserCenterPage> {
               // 退出登录
               ListTile(
                 leading: const Icon(Icons.logout, color: Colors.red),
-                title: const Text('退出登录', style: TextStyle(color: Colors.red)),
+                title: const AuthLocalizedText(
+                  "退出登录",
+                  style: TextStyle(color: Colors.red),
+                ),
                 onTap: _confirmLogout,
               ),
               const SizedBox(height: 32),

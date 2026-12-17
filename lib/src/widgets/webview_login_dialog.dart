@@ -1,3 +1,4 @@
+import '../auth_localization.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -203,7 +204,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
     if (widget.fullScreen) {
       return Scaffold(
         appBar: AppBar(
-          title: Text(_getTitle()),
+          title: AuthLocalizedText(_getTitle()),
           backgroundColor: Colors.blue,
           foregroundColor: Colors.white,
           leading: IconButton(
@@ -272,19 +273,20 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
             children: [
               const Icon(Icons.error_outline, size: 42, color: Colors.red),
               const SizedBox(height: 16),
-              const Text(
-                '登录组件初始化失败',
+              const AuthLocalizedText(
+                "登录组件初始化失败",
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
-              Text(
-                '请安装或修复 Microsoft Edge WebView2 Runtime 后重试。\n$_webViewEnvironmentError',
+              AuthLocalizedText(
+                "请安装或修复 Microsoft Edge WebView2 Runtime 后重试。\n{p0}",
+                args: {"p0": (_webViewEnvironmentError)},
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
               ElevatedButton(
                 onPressed: _onCloseButton,
-                child: const Text('关闭'),
+                child: const AuthLocalizedText("关闭"),
               ),
             ],
           ),
@@ -293,7 +295,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
     }
 
     final userAgent = _getPlatformSpecificUserAgent();
-    print('🔍 使用平台特定User-Agent: $userAgent');
 
     return Stack(
       children: [
@@ -317,6 +318,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
           ),
           onCreateWindow: (controller, createNavigationAction) async {
             final url = createNavigationAction.request.url?.toString();
+
             if (url != null && _matchesCallback(url) && !_completed) {
               _handleCallback(url);
               return false;
@@ -331,6 +333,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
           // onNavigationResponse 在 macOS 上根本不调用 → 老版本卡死的根因。
           shouldOverrideUrlLoading: (controller, navAction) async {
             final url = navAction.request.url?.toString() ?? '';
+
             if (_matchesCallback(url)) {
               if (!_completed) _handleCallback(url);
               return NavigationActionPolicy.CANCEL;
@@ -345,6 +348,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
                 _progress = 0;
               });
             }
+
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
               _handleCallback(s);
@@ -373,6 +377,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
                 _progress = 100;
               });
             }
+
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
               _handleCallback(s);
@@ -420,7 +425,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
   void _handleCallback(String url) async {
     // 防止重复调用
     if (_completed) {
-      print('⚠️ 回调已处理，跳过重复调用');
       return;
     }
     _completed = true;
@@ -445,7 +449,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
         // 返回结果，让调用方处理对话框关闭
         widget.onResult(result);
       } else {
-        print('❌ 未获取到授权码，可能是用户取消了登录');
         widget.onResult(null);
       }
     } catch (e) {
