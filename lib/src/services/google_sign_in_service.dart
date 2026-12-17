@@ -75,6 +75,12 @@ class GoogleSignInService {
     try {
       final platform = getCurrentPlatform();
 
+      final provider = EasyAuth().config.googleIdTokenProvider;
+      if (provider != null) {
+        final token = await provider(context);
+        if (token == null || token.isEmpty) return null;
+        return {'idToken': token, 'platform': 'web'};
+      }
       // 根据平台选择登录方式
       if (platform == 'android' || platform == 'ios' || platform == 'macos') {
         // Android 和 iOS 使用原生登录
@@ -140,6 +146,7 @@ class GoogleSignInService {
 
   /// 登出
   Future<void> signOut([TenantConfig? tenantConfig]) async {
+    if (EasyAuth().config.googleIdTokenProvider != null) return;
     try {
       await _ensureInitialized(tenantConfig);
       await GoogleSignIn.instance.signOut();
@@ -158,7 +165,7 @@ class GoogleSignInService {
     } else if (Platform.isIOS) {
       return 'ios';
     } else if (Platform.isMacOS) {
-      return EasyAuth().macOSUsesIOSGoogleClient ? 'ios' : 'macos';
+      return 'macos';
     } else if (Platform.isWindows) {
       return 'windows';
     } else if (Platform.isLinux) {

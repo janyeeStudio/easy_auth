@@ -15,8 +15,9 @@ class EasyAuthConfig {
   /// Developer ID distribution does not support that capability.
   final bool nativeAppleLoginOnMacOS;
 
-  /// Only for native targets registered with the same bundle ID and team.
-  final bool macOSUsesIOSGoogleClient;
+  /// Optional system-browser implementation. AnyLogin always verifies the
+  /// returned web credential before a session is created.
+  final Future<String?> Function(BuildContext)? googleIdTokenProvider;
 
   /// Channels hidden and disabled by the host application, including stale
   /// cached tenant configurations. Existing bindings are not deleted.
@@ -53,7 +54,7 @@ class EasyAuthConfig {
     this.backgroundColor,
     this.surfaceColor,
     this.nativeAppleLoginOnMacOS = false,
-    this.macOSUsesIOSGoogleClient = false,
+    this.googleIdTokenProvider,
     this.disabledLoginChannels = const {},
     this.reviewAccessEmail,
     this.appOpsAppKey,

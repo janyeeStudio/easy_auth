@@ -85,8 +85,6 @@ class EasyAuth {
           ? 'app-review@kiku.test'
           : null);
 
-  bool get macOSUsesIOSGoogleClient => _config?.macOSUsesIOSGoogleClient ?? false;
-
   bool get supportsAppTestAccounts => _config?.appOpsAppKey?.isNotEmpty == true;
 
   /// 初始化EasyAuth
@@ -397,7 +395,7 @@ class EasyAuth {
         return loginResult;
       } else {
         // 传统方式：使用authCode和idToken调用API
-        final platform = _detectPlatform();
+        final platform = result['platform'] as String? ?? _detectPlatform();
 
         final loginResult = await apiClient.loginWithGoogle(
           authCode: result['authCode'] ?? '',
