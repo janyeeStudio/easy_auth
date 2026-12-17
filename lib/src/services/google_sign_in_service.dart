@@ -27,7 +27,6 @@ class GoogleSignInService {
       switch (event) {
         case GoogleSignInAuthenticationEventSignIn(:final user):
           _currentUser = user;
-          print('🔔 [GoogleSignIn] 用户登录事件: ${user.email}');
         case GoogleSignInAuthenticationEventSignOut():
           _currentUser = null;
           print('🔔 [GoogleSignIn] 用户登出事件');
@@ -111,7 +110,6 @@ class GoogleSignInService {
 
       _currentUser = googleUser;
 
-      print('✅ Google登录成功: ${googleUser.email}');
       final GoogleSignInAuthentication auth = googleUser.authentication;
 
       // 7.2.0 版本只返回 idToken，没有 accessToken

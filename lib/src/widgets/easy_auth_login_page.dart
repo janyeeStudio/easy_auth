@@ -272,7 +272,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
                       const SizedBox(height: 24),
 
                       // 隐私声明链接
-                      _buildPrivacyLink(primaryColor, isDarkMode),
+                      EasyAuth().loginFooter ??
+                          _buildPrivacyLink(primaryColor, isDarkMode),
                     ],
                   ),
                 ),

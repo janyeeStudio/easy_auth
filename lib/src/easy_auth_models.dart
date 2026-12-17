@@ -11,6 +11,9 @@ class EasyAuthConfig {
   final Color? backgroundColor;
   final Color? surfaceColor;
 
+  /// Optional app-specific policy links shown below the sign-in methods.
+  final Widget? loginFooter;
+
   const EasyAuthConfig({
     required this.baseUrl,
     required this.tenantId,
@@ -20,6 +23,7 @@ class EasyAuthConfig {
     this.primaryColor,
     this.backgroundColor,
     this.surfaceColor,
+    this.loginFooter,
   });
 }
 

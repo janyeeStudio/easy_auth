@@ -229,11 +229,11 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
     final ctrl2 = TextEditingController();
     final isSms = channelId == 'sms';
 
+    bool sending = false;
     bool? sent = false;
     sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setSt) {
-        bool sending = false;
         return AlertDialog(
           title: Text(isSms ? '绑定手机号' : '绑定邮箱'),
           content: Column(
@@ -280,7 +280,7 @@ class _LinkedAccountsPageState extends State<LinkedAccountsPage> {
                                 );
                               }
                             } finally {
-                              setSt(() => sending = false);
+                              if (ctx.mounted) setSt(() => sending = false);
                             }
                           },
                     child: const Text('发送'),

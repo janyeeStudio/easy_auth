@@ -34,20 +34,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
   Timer? _loadingWatchdog;
   int _progress = 0;
 
-  /// 诊断:记录每次回调命中 + URL,显示在 dialog 底部。截图给开发者定位问题。
-  final List<String> _diag = [];
-  void _trace(String tag, dynamic url) {
-    final t = DateTime.now().toIso8601String().substring(11, 19); // HH:mm:ss
-    final entry = '$t [$tag] ${url ?? '(null)'}';
-    if (mounted) {
-      setState(() {
-        _diag.add(entry);
-        if (_diag.length > 20) _diag.removeRange(0, _diag.length - 20);
-      });
-    }
-    print('🔍 $entry');
-  }
-
   @override
   void initState() {
     super.initState();
@@ -90,10 +76,8 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
           language: 'zh-CN',
         ),
       );
-      _trace('webview2Ready', version);
     } catch (e) {
       _webViewEnvironmentError = e;
-      _trace('webview2Error', e);
     } finally {
       if (mounted) {
         setState(() {
@@ -126,9 +110,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
       }
     });
   }
-
-  /// 获取回调URL(主)。仅用于日志,实际匹配走 _matchesCallback。
-  String _getCallbackUrl() => _callbackUrls().first;
 
   /// 兼容的回调 URL 前缀列表 — Apple Developer 上 Service ID 的 redirect_uri
   /// 历史上配过老的 `api.janyee.com/user/apple/callback`,后端迁到 auth 子域
@@ -336,7 +317,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
           ),
           onCreateWindow: (controller, createNavigationAction) async {
             final url = createNavigationAction.request.url?.toString();
-            _trace('onCreateWindow', url);
             if (url != null && _matchesCallback(url) && !_completed) {
               _handleCallback(url);
               return false;
@@ -351,7 +331,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
           // onNavigationResponse 在 macOS 上根本不调用 → 老版本卡死的根因。
           shouldOverrideUrlLoading: (controller, navAction) async {
             final url = navAction.request.url?.toString() ?? '';
-            _trace('shouldOverride', url);
             if (_matchesCallback(url)) {
               if (!_completed) _handleCallback(url);
               return NavigationActionPolicy.CANCEL;
@@ -366,14 +345,12 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
                 _progress = 0;
               });
             }
-            _trace('onLoadStart', url);
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
               _handleCallback(s);
             }
           },
           onUpdateVisitedHistory: (controller, url, androidIsReload) {
-            _trace('onUpdateVisitedHistory', url);
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
               _handleCallback(s);
@@ -396,7 +373,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
                 _progress = 100;
               });
             }
-            _trace('onLoadStop', url);
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
               _handleCallback(s);
@@ -409,16 +385,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
                 _isLoading = false;
               });
             }
-            _trace('onReceivedError', '${request.url} ${error.description}');
-          },
-          onReceivedHttpError: (controller, request, errorResponse) {
-            _trace(
-              'onReceivedHttpError',
-              '${request.url} ${errorResponse.statusCode}',
-            );
-          },
-          onConsoleMessage: (controller, consoleMessage) {
-            _trace('console', consoleMessage.message);
           },
         ),
         // 加载指示器
@@ -443,7 +409,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
       setState(() {
         _isLoading = false;
       });
-      _trace('loadingTimeout', widget.loginUrl);
     });
   }
 
@@ -461,18 +426,12 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
     _completed = true;
 
     try {
-      print('🔍 处理回调URL: $url');
       final uri = Uri.parse(url);
       final code = uri.queryParameters['code'];
-      final state = uri.queryParameters['state'];
       final error = uri.queryParameters['error'];
-
-      print('🔍 URL参数 - code: $code, state: $state, error: $error');
-      print('🔍 所有查询参数: ${uri.queryParameters}');
 
       // 检查是否有错误
       if (error != null) {
-        print('❌ Google OAuth错误: $error');
         // 只调 onResult,**不要自己 pop dialog** — 跟关闭按钮一样统一让
         // onResult 调用方负责 pop,避免双 pop 把外层页面也连带 pop 出现黑屏
         widget.onResult(null);
@@ -480,12 +439,8 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
       }
 
       if (code != null && code.isNotEmpty) {
-        print('✅ 获取到授权码: $code');
-
         // 直接返回回调URL，让EasyAuth调用后端API
         final result = {'callbackUrl': url, 'platform': 'web'};
-
-        print('🔍 WebView返回回调URL: $result');
 
         // 返回结果，让调用方处理对话框关闭
         widget.onResult(result);
@@ -494,7 +449,6 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
         widget.onResult(null);
       }
     } catch (e) {
-      print('❌ 处理回调失败: $e');
       widget.onResult(null);
     }
   }

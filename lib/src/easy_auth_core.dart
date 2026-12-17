@@ -144,6 +144,8 @@ class EasyAuth {
   /// 当前表面色
   Color get surfaceColor => _config?.surfaceColor ?? Colors.grey[50]!;
 
+  Widget? get loginFooter => _config?.loginFooter;
+
   /// 当前配置
   EasyAuthConfig get config {
     if (_config == null) {

@@ -241,10 +241,10 @@ class _RedirectCapture {
     }
     if (state == null || state != expectedState) {
       throw OAuthRedirectError(
-        'state mismatch — possible CSRF (got $state, want $expectedState)',
+        'state mismatch — possible CSRF',
       );
     }
-    return _RedirectCapture(code, state!);
+    return _RedirectCapture(code, state);
   }
 }
 
