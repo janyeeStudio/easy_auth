@@ -15,7 +15,15 @@ class EasyAuthLoginPage extends StatefulWidget {
   /// 登录失败回调（可选）
   final Function(dynamic error)? onLoginFailed;
 
-  const EasyAuthLoginPage({super.key, this.onLoginSuccess, this.onLoginFailed});
+  /// 自定义登录标识。未传入时使用租户配置。
+  final Widget? logo;
+
+  const EasyAuthLoginPage({
+    super.key,
+    this.onLoginSuccess,
+    this.onLoginFailed,
+    this.logo,
+  });
 
   @override
   State<EasyAuthLoginPage> createState() => _EasyAuthLoginPageState();
@@ -297,30 +305,33 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
     return Column(
       children: [
         // Logo
-        Container(
-          width: 120,
-          height: 120,
-          decoration: BoxDecoration(
-            color: primaryColor.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: primaryColor.withValues(alpha: 0.3),
-              width: 2,
+        if (widget.logo case final logo?)
+          logo
+        else
+          Container(
+            width: 120,
+            height: 120,
+            decoration: BoxDecoration(
+              color: primaryColor.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: primaryColor.withValues(alpha: 0.3),
+                width: 2,
+              ),
             ),
+            child: tenantConfig.icon != null && tenantConfig.icon!.isNotEmpty
+                ? ClipOval(
+                    child: Image.network(
+                      tenantConfig.icon!,
+                      width: 120,
+                      height: 120,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          Icon(Icons.school, size: 40, color: primaryColor),
+                    ),
+                  )
+                : Icon(Icons.school, size: 40, color: primaryColor),
           ),
-          child: tenantConfig.icon != null && tenantConfig.icon!.isNotEmpty
-              ? ClipOval(
-                  child: Image.network(
-                    tenantConfig.icon!,
-                    width: 120,
-                    height: 120,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        Icon(Icons.school, size: 40, color: primaryColor),
-                  ),
-                )
-              : Icon(Icons.school, size: 40, color: primaryColor),
-        ),
 
         const SizedBox(height: 16),
 

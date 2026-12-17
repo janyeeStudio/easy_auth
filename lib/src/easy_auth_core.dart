@@ -373,10 +373,10 @@ class EasyAuth {
   }
 
   /// 跳转到登录页面（对外暴露的统一入口）
-  Future<LoginResult> showLoginPage(BuildContext context) async {
+  Future<LoginResult> showLoginPage(BuildContext context, {Widget? logo}) async {
     return await Navigator.of(context).push<LoginResult>(
           MaterialPageRoute(
-            builder: (context) => const EasyAuthLoginPage(),
+            builder: (context) => EasyAuthLoginPage(logo: logo),
             fullscreenDialog: true,
           ),
         ) ??
