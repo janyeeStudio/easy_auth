@@ -27,6 +27,9 @@ class EasyAuthConfig {
   /// This is an account identifier, not the access code itself.
   final String? reviewAccessEmail;
 
+  /// Keep the form and its resend timer visible after a failed sign-in.
+  final bool retryLoginInPlace;
+
   /// Public AppOps app key. Enables app-scoped test codes for SMS and email.
   final String? appOpsAppKey;
 
@@ -57,6 +60,7 @@ class EasyAuthConfig {
     this.googleIdTokenProvider,
     this.disabledLoginChannels = const {},
     this.reviewAccessEmail,
+    this.retryLoginInPlace = false,
     this.appOpsAppKey,
     this.privacyPolicyBuilder,
     this.loginFooter,

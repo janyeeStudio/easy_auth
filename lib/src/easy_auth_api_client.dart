@@ -114,6 +114,14 @@ class EasyAuthApiClient {
       throw EasyAuthException('No token received');
     }
 
+    // AnyLogin's direct email response can omit the verified address.
+    // Only fill it for an email identity returned by this successful request.
+    if (userInfo?['channel_id'] == 'email' &&
+        userInfo?['email'] == null &&
+        userInfo?['nickname']?.toString().toLowerCase() ==
+            email.trim().toLowerCase()) {
+      userInfo!['email'] = email.trim().toLowerCase();
+    }
     return LoginResult(
       status: LoginStatus.success,
       token: token,

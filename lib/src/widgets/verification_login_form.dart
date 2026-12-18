@@ -63,6 +63,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
   bool _loading = false;
   int _countdown = 0;
   Timer? _timer;
+  bool _wasReview = false;
 
   bool get _isReviewAccount {
     final email = widget.reviewAccessEmail ?? EasyAuth().reviewAccessEmail;
@@ -129,6 +130,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
         await EasyAuth().sendEmailCode(input);
       }
 
+      if (!mounted) return;
       // 开始倒计时
       setState(() => _countdown = widget.countdownSeconds);
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -151,18 +153,11 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
           ),
         );
       }
-    } on auth_exception.VerificationCodeException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-        );
-      }
-      widget.onLoginFailed?.call(e);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: AuthLocalizedText("发送失败: {p0}", args: {"p0": (e)}),
+            content: const AuthLocalizedText('验证码发送失败，请稍后重试'),
             backgroundColor: Colors.red,
           ),
         );
@@ -177,7 +172,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
 
   /// 登录
   Future<void> _login() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
 
     setState(() => _loading = true);
     widget.onLoginStart?.call(); // 通知外部显示遮罩
@@ -189,7 +184,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
               verificationCode: _codeController.text,
             )
           : await EasyAuth().loginWithEmail(
-              email: _inputController.text,
+              email: _inputController.text.trim(),
               verificationCode: _codeController.text,
             );
 
@@ -224,9 +219,11 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
           TextFormField(
             controller: _inputController,
             onChanged: (_) {
-              if ((widget.reviewAccessEmail ?? EasyAuth().reviewAccessEmail) !=
-                  null)
-                setState(() {});
+              final review = _isReviewAccount;
+              if (_wasReview != review) {
+                _codeController.clear();
+                setState(() => _wasReview = review);
+              }
             },
             decoration:
                 widget.inputDecoration ??
@@ -266,6 +263,7 @@ class _VerificationLoginFormState extends State<VerificationLoginForm> {
                 ? TextInputType.phone
                 : TextInputType.emailAddress,
             validator: (value) {
+              value = value?.trim();
               if (value == null || value.isEmpty) {
                 return resolveAuthText(context, isSms ? '请输入手机号' : '请输入邮箱地址');
               }

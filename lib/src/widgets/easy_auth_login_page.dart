@@ -81,6 +81,32 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
   void _handleLoginFailed(dynamic error) {
     if (!mounted) return;
     if (_completedPop) return;
+    if (EasyAuth().config.retryLoginInPlace) {
+      final signingIn = _submitting;
+      setState(() => _submitting = false);
+      // The form already handles delivery errors. Never display raw SDK errors.
+      if (signingIn) {
+        final reason = error.toString().toLowerCase();
+        final String message;
+        if (reason.contains('cancel') || reason.contains('取消')) {
+          message = '已取消登录';
+        } else if (reason.contains('apple')) {
+          message = 'Apple 登录未完成，请重试或选择其他方式';
+        } else if (reason.contains('google')) {
+          message = 'Google 登录未完成，请重试或选择其他方式';
+        } else if (reason.contains('验证码') ||
+            reason.contains('verification code')) {
+          message = '验证码有误或已过期，请检查后重试';
+        } else {
+          message = '登录失败，请检查网络和登录信息后重试';
+        }
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: AuthLocalizedText(message)));
+      }
+      widget.onLoginFailed?.call(error);
+      return;
+    }
     _completedPop = true;
     setState(() => _submitting = false);
     try {
@@ -253,6 +279,8 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
               // 主要内容区域
               Expanded(
                 child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.symmetric(horizontal: 24.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,7 +445,7 @@ class _EasyAuthLoginPageState extends State<EasyAuthLoginPage> {
                         Padding(
                           padding: const EdgeInsets.all(16),
                           child: SizedBox(
-                            height: 180,
+                            height: 204,
                             child: TabBarView(
                               children: [
                                 SingleChildScrollView(
