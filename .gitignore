@@ -32,3 +32,4 @@ migrate_working_dir/
 /build/
 /coverage/
 android/local.properties
+/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java

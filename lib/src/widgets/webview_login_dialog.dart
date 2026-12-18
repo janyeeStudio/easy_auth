@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import '../web_callback_gate.dart';
+
 /// WebView登录对话框
 class WebViewLoginDialog extends StatefulWidget {
   final String loginUrl;
@@ -26,11 +28,10 @@ class WebViewLoginDialog extends StatefulWidget {
 
 class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
   bool _isLoading = true;
-  bool _preparingWebView = Platform.isWindows;
+  String? _mainFrameError;
   bool _completed = false; // 防止重复调用onResult
   InAppWebViewController? _ctrl;
-  WebViewEnvironment? _webViewEnvironment;
-  Object? _webViewEnvironmentError;
+  late final WebCallbackGate _callbackGate;
   Timer? _urlPoll;
   Timer? _loadingWatchdog;
   int _progress = 0;
@@ -38,54 +39,18 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
   @override
   void initState() {
     super.initState();
-    _prepareWebViewEnvironment();
+    _callbackGate = WebCallbackGate(_matchesCallback);
+    // Start before the native WebView exists. WebView2 creation itself can
+    // fail or stall when the runtime is missing; waiting for onWebViewCreated
+    // alone would leave the dialog's loading indicator running forever.
+    _armLoadingWatchdog();
   }
 
   @override
   void dispose() {
     _urlPoll?.cancel();
     _loadingWatchdog?.cancel();
-    unawaited(_webViewEnvironment?.dispose() ?? Future<void>.value());
     super.dispose();
-  }
-
-  Future<void> _prepareWebViewEnvironment() async {
-    if (!Platform.isWindows) {
-      if (mounted) {
-        setState(() {
-          _preparingWebView = false;
-        });
-      }
-      return;
-    }
-
-    try {
-      final version = await WebViewEnvironment.getAvailableVersion();
-      if (version == null || version.isEmpty) {
-        throw StateError('未检测到 Microsoft Edge WebView2 Runtime');
-      }
-
-      final userDataFolder = [
-        Directory.systemTemp.path,
-        'easy_auth_webview2',
-      ].join(Platform.pathSeparator);
-      await Directory(userDataFolder).create(recursive: true);
-
-      _webViewEnvironment = await WebViewEnvironment.create(
-        settings: WebViewEnvironmentSettings(
-          userDataFolder: userDataFolder,
-          language: 'zh-CN',
-        ),
-      );
-    } catch (e) {
-      _webViewEnvironmentError = e;
-    } finally {
-      if (mounted) {
-        setState(() {
-          _preparingWebView = false;
-        });
-      }
-    }
   }
 
   /// 终极兜底:每 500ms 主动 poll 当前 URL。
@@ -103,8 +68,12 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
         if (uri == null) return;
         final url = uri.toString();
         if (_matchesCallback(url)) {
-          t.cancel();
-          if (!_completed) _handleCallback(url);
+          _callbackGate.observeNavigation(url);
+          final title = await _ctrl?.getTitle();
+          if (_callbackGate.completeFromPoll(url, title)) {
+            t.cancel();
+            if (!_completed) _handleCallback(url);
+          }
         }
       } catch (_) {
         /* poll 出错就跳过这次 */
@@ -136,14 +105,24 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
     return false;
   }
 
-  /// 根据平台类型获取合适的User-Agent
-  String _getPlatformSpecificUserAgent() {
+  /// 根据平台类型获取合适的 User-Agent。
+  ///
+  /// WebView2 already reports its real Edge version. Overriding it with a
+  /// stale Chromium version makes Apple's login page take a different code
+  /// path from the browser that is actually rendering it.
+  String? _getPlatformSpecificUserAgent() {
     final channelId = widget.channelId ?? 'google';
     if (channelId == 'apple') {
       if (Platform.isIOS) {
         return 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
       }
-      return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+      if (Platform.isMacOS) {
+        return 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+      }
+      if (Platform.isWindows) {
+        // Let WebView2 expose its actual Edge/Chromium version.
+        return null;
+      }
     }
 
     if (Platform.isAndroid) {
@@ -154,6 +133,9 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
     }
     if (Platform.isIOS) {
       return 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+    }
+    if (Platform.isWindows) {
+      return null;
     }
     // Windows / Linux 保持 Chrome UA
     return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Safari/537.36';
@@ -260,46 +242,12 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
 
   /// 构建WebView组件
   Widget _buildWebView() {
-    if (_preparingWebView) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_webViewEnvironmentError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline, size: 42, color: Colors.red),
-              const SizedBox(height: 16),
-              const AuthLocalizedText(
-                "登录组件初始化失败",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              AuthLocalizedText(
-                "请安装或修复 Microsoft Edge WebView2 Runtime 后重试。\n{p0}",
-                args: {"p0": (_webViewEnvironmentError)},
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: _onCloseButton,
-                child: const AuthLocalizedText("关闭"),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
     final userAgent = _getPlatformSpecificUserAgent();
+    final isWindows = Platform.isWindows;
 
     return Stack(
       children: [
         InAppWebView(
-          webViewEnvironment: _webViewEnvironment,
           onWebViewCreated: (c) {
             _ctrl = c;
             _startUrlPolling();
@@ -312,7 +260,11 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
             userAgent: userAgent,
             allowsInlineMediaPlayback: true,
             mediaPlaybackRequiresUserGesture: false,
-            supportMultipleWindows: true,
+            // Apple uses target=_blank/window.open in parts of its web flow.
+            // A second native WebView2 surface is not mounted by this dialog;
+            // keeping navigation in the current surface avoids an about:blank
+            // child texture being displayed as the login page.
+            supportMultipleWindows: !isWindows,
             // 必须开 — 否则 shouldOverrideUrlLoading 不会回调。
             useShouldOverrideUrlLoading: true,
           ),
@@ -320,13 +272,26 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
             final url = createNavigationAction.request.url?.toString();
 
             if (url != null && _matchesCallback(url) && !_completed) {
-              _handleCallback(url);
+              _callbackGate.observeNavigation(url);
+              // AnyLogin must receive the callback first so it can validate
+              // the state cookie and stage the one-time code in Redis.
+              if (isWindows) return false;
+              await controller.loadUrl(
+                urlRequest: createNavigationAction.request,
+              );
+              return true;
+            }
+            if (isWindows) {
+              // flutter_inappwebview_windows loads the requested URL in the
+              // current WebView when the client returns false. Calling
+              // controller.loadUrl here as well starts the same navigation
+              // twice and can leave Apple authorization on a blank surface.
               return false;
             }
             await controller.loadUrl(
               urlRequest: createNavigationAction.request,
             );
-            return false;
+            return true;
           },
           // 跨平台最可靠的拦截点 — Android / iOS / macOS 全部触发。
           // onLoadStop 在 macOS WebView 实现上不稳定,
@@ -335,8 +300,8 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
             final url = navAction.request.url?.toString() ?? '';
 
             if (_matchesCallback(url)) {
-              if (!_completed) _handleCallback(url);
-              return NavigationActionPolicy.CANCEL;
+              _callbackGate.observeNavigation(url);
+              return NavigationActionPolicy.ALLOW;
             }
             return NavigationActionPolicy.ALLOW;
           },
@@ -346,18 +311,19 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
               setState(() {
                 _isLoading = true;
                 _progress = 0;
+                _mainFrameError = null;
               });
             }
 
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
-              _handleCallback(s);
+              _callbackGate.observeNavigation(s);
             }
           },
           onUpdateVisitedHistory: (controller, url, androidIsReload) {
             final s = url?.toString();
             if (s != null && _matchesCallback(s) && !_completed) {
-              _handleCallback(s);
+              _callbackGate.observeNavigation(s);
             }
           },
           onProgressChanged: (controller, progress) {
@@ -379,15 +345,18 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
             }
 
             final s = url?.toString();
-            if (s != null && _matchesCallback(s) && !_completed) {
+            if (s != null &&
+                _callbackGate.completeAfterLoad(s) &&
+                !_completed) {
               _handleCallback(s);
             }
           },
           onReceivedError: (controller, request, error) {
             _clearLoadingWatchdog();
-            if (mounted) {
+            if (mounted && request.isForMainFrame != false) {
               setState(() {
                 _isLoading = false;
+                _mainFrameError = error.description;
               });
             }
           },
@@ -403,8 +372,49 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
               ),
             ),
           ),
+        if (_mainFrameError != null)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Colors.white,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off, size: 42),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Apple 登录页面加载失败',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(_mainFrameError!, textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _retryMainFrame,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
+  }
+
+  Future<void> _retryMainFrame() async {
+    if (!mounted) return;
+    setState(() {
+      _mainFrameError = null;
+      _isLoading = true;
+      _progress = 0;
+    });
+    _armLoadingWatchdog();
+    await _ctrl?.reload();
   }
 
   void _armLoadingWatchdog() {
@@ -413,6 +423,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
       if (!mounted || _completed) return;
       setState(() {
         _isLoading = false;
+        _mainFrameError = '登录页面加载超时，请检查网络后重试。';
       });
     });
   }
@@ -428,6 +439,7 @@ class _WebViewLoginDialogState extends State<WebViewLoginDialog> {
       return;
     }
     _completed = true;
+    _callbackGate.reset();
 
     try {
       final uri = Uri.parse(url);

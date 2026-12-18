@@ -107,6 +107,7 @@ class EasyAuth {
       tenantId: config.tenantId,
       sceneId: config.sceneId,
     );
+    _apiClient?.close();
     _apiClient = EasyAuthApiClient(
       baseUrl: config.baseUrl,
       tenantId: config.tenantId,
@@ -852,10 +853,11 @@ class EasyAuth {
 
   /// 是否应使用 Apple 原生登录。Developer ID macOS 不支持该 capability。
   bool _shouldUseAppleNative() {
-    return shouldUseNativeAppleLogin(
-      defaultTargetPlatform,
-      nativeMacOS: _config?.nativeAppleLoginOnMacOS ?? false,
-    );
+    return !kIsWeb &&
+        shouldUseNativeAppleLogin(
+          defaultTargetPlatform,
+          nativeMacOS: _config?.nativeAppleLoginOnMacOS ?? false,
+        );
   }
 
   /// Apple原生登录（私有方法）
